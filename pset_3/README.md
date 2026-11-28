@@ -4,7 +4,7 @@ Experimentación y selección de modelo de pronóstico sobre la tabla `M5.OBT.OB
 
 ## Requisitos
 
-- macOS o Linux con Docker y Docker Compose v2.
+- macOS, Linux o Windows (ver [En Windows](#en-windows-powershell)) con Docker y Docker Compose v2.
 - [`uv`](https://docs.astral.sh/uv/) y Python 3.12 (no se usa el Python del sistema).
 - En macOS, `libomp` para LightGBM: `brew install libomp`.
 - Acceso a la cuenta de Snowflake del PSet 2, con la misma llave `.p8`.
@@ -54,11 +54,12 @@ Los notebooks viven en `notebooks/` y se ejecutan en este orden; cada uno depend
 | 3 | `03_baseline_candidatos.ipynb` | Líneas base (ingenua y regla de negocio), preparación de datos y cinco candidatos (Ridge, Random Forest, LightGBM, MLP y un modelo fundacional zero-shot), más un pronóstico con un LLM. | ~25 min |
 | 4 | `04_tuning.ipynb` | Ajuste de hiperparámetros (30 configuraciones por modelo) de los tres mejores candidatos entrenables. | ~1,5 a 2 h |
 | 5 | `05_seleccion.ipynb` | Elige ganador y segundo con la validación, compara con la regla de negocio, los evalúa una sola vez en la prueba, mide costo y explicabilidad, los registra (`champion` y `challenger`), reproduce la métrica en un proceso limpio y exporta `docs/corridas.csv`. | ~1 min |
+| 6 | `06_validacion_complementaria.ipynb` | Comprobaciones que no cambian ninguna decisión ni escriben corridas: CV temporal frente a CV al azar (`docs/validacion_esquemas.csv`), desempate por `exceso_usd` con el cuantil calibrado fuera de muestra, MLP con el objetivo escalado y reproducción de la métrica del campeón en un notebook limpio. | ~15 a 30 min |
 
 Para ejecutarlos todos en orden y guardar las salidas en los propios archivos (desde `pset_3/`, con MLflow levantado):
 
 ```bash
-for nb in 01_eda 02_features 03_baseline_candidatos 04_tuning 05_seleccion; do
+for nb in 01_eda 02_features 03_baseline_candidatos 04_tuning 05_seleccion 06_validacion_complementaria; do
   .venv/bin/jupyter nbconvert --to notebook --execute --inplace \
     --ExecutePreprocessor.timeout=-1 notebooks/$nb.ipynb || break
 done
@@ -74,7 +75,30 @@ Los notebooks 03, 04 y 05 se niegan a duplicar corridas (no borran nada). Para r
 - **04:** las corridas con `fase = tuning` (padres e hijas).
 - **05:** la corrida con `fase = final` y todas las versiones del modelo registrado `m5-forecast-modelo`.
 
-Repetir un notebook obliga a repetir los siguientes. Los notebooks 01 y 02 no escriben en MLflow y se pueden repetir libremente.
+Repetir un notebook obliga a repetir los siguientes. Los notebooks 01, 02 y 06 no escriben en MLflow y se pueden repetir libremente (el 06 solo lee el registro que deja el 05).
+
+### En Windows (PowerShell)
+
+El código no depende del sistema operativo (las rutas usan `pathlib`). Cambian solo los comandos:
+
+| macOS / Linux | Windows (PowerShell) |
+|---|---|
+| `uv pip install -r requirements.txt --python .venv/bin/python` | `uv pip install -r requirements.txt --python .venv\Scripts\python.exe` |
+| `source .venv/bin/activate` | `.venv\Scripts\Activate.ps1` |
+| `brew install libomp` | No hace falta: la rueda de LightGBM para Windows ya trae OpenMP. |
+| `.venv/bin/jupyter ...`, `.venv/bin/pytest ...` | `.venv\Scripts\jupyter ...`, `.venv\Scripts\pytest ...` |
+| `SNOWFLAKE_PRIVATE_KEY_PATH=/ruta/absoluta/rsa_key.p8` | `SNOWFLAKE_PRIVATE_KEY_PATH=C:/Users/<usuario>/ruta/rsa_key.p8` (con `/` o con `\\`) |
+
+Para ejecutar todos los notebooks en orden:
+
+```powershell
+foreach ($nb in "01_eda", "02_features", "03_baseline_candidatos", "04_tuning", "05_seleccion", "06_validacion_complementaria") {
+  .venv\Scripts\jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 "notebooks/$nb.ipynb"
+  if ($LASTEXITCODE -ne 0) { break }
+}
+```
+
+Docker Desktop debe estar abierto para `docker compose up -d`. Chronos-2 elige solo el dispositivo (`mps` en Mac; en Windows y Linux, `cpu`), así que en Windows el modelo fundacional del notebook 03 tarda más.
 
 ## Experimento y modelo registrado
 
@@ -88,7 +112,7 @@ Las corridas van al experimento `m5-forecast`. El notebook 05 registra el ganado
 .venv/bin/pytest tests/ -q
 ```
 
-Cubren la construcción de features y la ausencia de fuga, la validación y las métricas, el registro de corridas y el tuning, el modelo fundacional y el LLM. Usan una submuestra del snapshot `data/dev/` (si no existe, se construye desde Snowflake).
+Cubren la construcción de features y la ausencia de fuga, la validación y las métricas, el registro de corridas y el tuning, el modelo fundacional y el LLM. Usan una submuestra del snapshot `data/dev/` (si no existe, se construye desde Snowflake), así que necesitan la conexión a Snowflake la primera vez.
 
 ## Apagar
 
@@ -108,7 +132,7 @@ pset_3/
 ├── .env.example            plantilla de variables de entorno
 ├── requirements.txt
 ├── pytest.ini
-├── notebooks/              los cinco notebooks, en orden de ejecución
+├── notebooks/              los seis notebooks, en orden de ejecución
 ├── src/                    código reutilizado por los notebooks
 │   ├── config.py           constantes (rutas, validación, MLflow)
 │   ├── datos.py            snapshot de la muestra desde Snowflake
@@ -124,5 +148,6 @@ pset_3/
 └── docs/
     ├── figuras/            gráficos generados por los notebooks
     ├── llm_cache.jsonl     respuestas del LLM (evita repetir llamadas a la API)
-    └── corridas.csv        todas las corridas del experimento (lo exporta el notebook 05)
+    ├── corridas.csv        todas las corridas del experimento (lo exporta el notebook 05)
+    └── validacion_esquemas.csv  CV temporal frente a CV al azar (lo escribe el notebook 06)
 ```

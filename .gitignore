@@ -27,6 +27,7 @@ docs/roadmap_pset2.md
 
 # PSet 3
 !pset_3/docs/corridas.csv
+!pset_3/docs/validacion_esquemas.csv
 pset_3/data/
 mlruns/
 .ipynb_checkpoints/

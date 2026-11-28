@@ -9,9 +9,12 @@ DATA_DIR = RAIZ / "data"  # snapshot local de la muestra (no se versiona)
 
 
 def relativa(ruta) -> str:
-    """Ruta relativa a pset_3/, para mostrarla en las salidas de los notebooks sin rutas absolutas de la máquina."""
+    """Ruta relativa a pset_3/, para mostrarla en las salidas de los notebooks sin rutas absolutas de la máquina.
+
+    Siempre con "/" (también en Windows), para que las salidas guardadas no cambien según el sistema operativo.
+    """
     try:
-        return str(Path(ruta).absolute().relative_to(RAIZ))
+        return Path(ruta).absolute().relative_to(RAIZ).as_posix()
     except ValueError:
         return Path(ruta).name
 
