@@ -6,8 +6,8 @@ from sklearn.base import clone
 from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import Ridge
 
-from src.features import FEATURES
-from src.pipeline import RecorteNoNegativo, construir_modelo, construir_regla
+from src.features import FEATURES, FEATURES_NUMERICAS_SESGADAS
+from src.pipeline import RecorteNoNegativo, construir_modelo, construir_preprocesador, construir_regla
 from src.validacion import evaluar_cv, inventario, resumir, sesgo, wape, wrmsse
 
 
@@ -89,3 +89,49 @@ def test_evaluar_cv_y_resumir(tabla):
     res = resumir(resumen)
     assert res["brecha_wrmsse"] == pytest.approx(res["cv_wrmsse_media"] - res["train_wrmsse"])
     assert res["cv_wrmsse_std"] == pytest.approx(resumen["cv_wrmsse"].std(ddof=1))
+
+
+def test_log_features_false_no_aplica_log(tabla):
+    chica = tabla[tabla["origen"] < 1300].dropna(subset=FEATURES_NUMERICAS_SESGADAS)
+    sin = construir_preprocesador(log_features=False).fit(chica)
+    con = construir_preprocesador(log_features=True).fit(chica)
+    assert list(sin.get_feature_names_out()) == list(con.get_feature_names_out())
+    cols = list(sin.get_feature_names_out())
+    i = cols.index("sesgadas__ventas_28d")
+    x = chica["ventas_28d"].to_numpy()
+    np.testing.assert_allclose(sin.transform(chica)[:, i], (x - x.mean()) / x.std())
+    lx = np.log1p(x)
+    np.testing.assert_allclose(con.transform(chica)[:, i], (lx - lx.mean()) / lx.std())
+    assert "log" not in sin.named_transformers_["sesgadas"].named_steps
+    for log in (True, False):
+        prep = construir_modelo(Ridge(), log_features=log).named_steps["prep"]
+        pasos = next(t for n, t, _ in prep.transformers if n == "sesgadas").named_steps
+        assert ("log" in pasos) is log
+
+
+def test_indicadores_de_nulo(tabla):
+    chica = tabla[tabla["origen"] < 1300]
+    prep = construir_preprocesador().fit(chica)
+    nombres = list(prep.get_feature_names_out())
+    # un indicador por cada feature numérica con nulos al ajustar, y solo esas
+    esperados = {f"{g}__missingindicator_{c}" for g, c in [("sesgadas", "ventas_91d"), ("sesgadas", "ventas_ly"),
+                                                             ("otras", "precio_rel_91d")]}
+    assert {n for n in nombres if "missingindicator" in n} == esperados
+    assert chica["ventas_ly"].isna().any()
+    ind = nombres.index("sesgadas__missingindicator_ventas_ly")
+    # (a) columna con indicador que no trae nulos al predecir: el indicador es constante, no hay error
+    sin_nulos = chica.dropna(subset=["ventas_ly"])
+    z = prep.transform(sin_nulos)
+    assert z.shape[1] == len(nombres) and np.isfinite(z).all() and np.unique(z[:, ind]).size == 1
+    # el indicador marca exactamente las filas con nulo
+    z = prep.transform(chica)
+    assert np.array_equal(z[:, ind] > z[:, ind].min(), chica["ventas_ly"].isna().to_numpy())
+    # (b) columna sin indicador que trae nulos al predecir: se imputa con la mediana del ajuste, mismas columnas
+    prep2 = construir_preprocesador().fit(chica.dropna(subset=["ventas_ly"]))
+    assert not any("missingindicator_ventas_ly" in n for n in prep2.get_feature_names_out())
+    z2 = prep2.transform(chica)
+    assert z2.shape[1] == len(prep2.get_feature_names_out()) and np.isfinite(z2).all()
+    # el modelo completo también funciona en ambos casos
+    for ajuste, nuevo in [(chica, sin_nulos), (sin_nulos, chica)]:
+        pred = construir_modelo(Ridge()).fit(ajuste, ajuste["y"]).predict(nuevo)
+        assert pred.shape == (len(nuevo),) and np.isfinite(pred).all()

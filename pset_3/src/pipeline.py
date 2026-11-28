@@ -11,15 +11,19 @@ from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardSc
 from src.features import FEATURES_CATEGORICAS, FEATURES_NUMERICAS_OTRAS, FEATURES_NUMERICAS_SESGADAS
 
 
-def construir_preprocesador() -> ColumnTransformer:
-    """Imputa con la mediana, aplica log1p a las de cola larga y escala; codifica las categóricas.
+def construir_preprocesador(log_features: bool = True) -> ColumnTransformer:
+    """Imputa con la mediana (y marca los nulos), aplica log1p a las de cola larga y escala; codifica las categóricas.
 
-    `remainder="drop"`: las columnas de control (`_escala`, `y`, llaves...) nunca llegan al modelo.
+    `add_indicator=True`: por cada feature con nulos al ajustar se agrega una columna 0/1 que marca la fila
+    imputada (así "producto nuevo" no se confunde con "producto típico"). Con `log_features=False` las
+    numéricas sesgadas solo se imputan y escalan. `remainder="drop"`: las columnas de control (`_escala`,
+    `y`, llaves...) nunca llegan al modelo.
     """
-    sesgadas = Pipeline([("imputar", SimpleImputer(strategy="median")),
-                         ("log", FunctionTransformer(np.log1p)),
-                         ("escalar", StandardScaler())])
-    otras = Pipeline([("imputar", SimpleImputer(strategy="median")), ("escalar", StandardScaler())])
+    pasos = [("imputar", SimpleImputer(strategy="median", add_indicator=True))]
+    if log_features:
+        pasos.append(("log", FunctionTransformer(np.log1p, feature_names_out="one-to-one")))
+    sesgadas = Pipeline([*pasos, ("escalar", StandardScaler())])
+    otras = Pipeline([("imputar", SimpleImputer(strategy="median", add_indicator=True)), ("escalar", StandardScaler())])
     return ColumnTransformer([
         ("sesgadas", sesgadas, FEATURES_NUMERICAS_SESGADAS),
         ("otras", otras, FEATURES_NUMERICAS_OTRAS),
@@ -41,11 +45,12 @@ class RecorteNoNegativo(RegressorMixin, BaseEstimator):
         return np.maximum(self.regresor_.predict(X), 0.0)
 
 
-def construir_modelo(estimador, log_objetivo: bool = False) -> Pipeline:
-    """Preprocesador + estimador (con recorte a ≥ 0). Con `log_objetivo` se entrena sobre log1p(y)."""
+def construir_modelo(estimador, log_objetivo: bool = False, log_features: bool = True) -> Pipeline:
+    """Preprocesador + estimador (con recorte a ≥ 0). Con `log_objetivo` se entrena sobre log1p(y);
+    con `log_features=False` las numéricas sesgadas no reciben log1p."""
     if log_objetivo:
         estimador = TransformedTargetRegressor(regressor=estimador, func=np.log1p, inverse_func=np.expm1)
-    return Pipeline([("prep", construir_preprocesador()), ("modelo", RecorteNoNegativo(estimador))])
+    return Pipeline([("prep", construir_preprocesador(log_features)), ("modelo", RecorteNoNegativo(estimador))])
 
 
 class ReglaMediaMovil(RegressorMixin, BaseEstimator):

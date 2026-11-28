@@ -39,30 +39,41 @@ def commit_git() -> str:
 
 
 def _estimador_final(modelo):
-    """(estimador de fondo, ¿objetivo logarítmico?): sin el recorte ni el envoltorio del objetivo."""
+    """(estimador de fondo, log_objetivo, log_features): sin el recorte ni el envoltorio del objetivo.
+
+    Los dos indicadores son bool, o "no_aplica" si el modelo no tiene preprocesador (la regla de negocio).
+    """
     e = modelo.steps[-1][1]
+    if "prep" in modelo.named_steps:
+        sesgadas = next(t for n, t, _ in modelo.named_steps["prep"].transformers if n == "sesgadas")
+        log_features = "log" in sesgadas.named_steps
+    else:
+        return e, "no_aplica", "no_aplica"
     if isinstance(e, RecorteNoNegativo):
         e = e.regresor
     if isinstance(e, TransformedTargetRegressor):
-        return e.regressor, True
-    return e, False
+        return e.regressor, True, log_features
+    return e, False, log_features
 
 
 def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase, familia, semilla,
                       registrar_modelo=True, anidada=False, parametros_extra=None, tags_extra=None) -> dict:
     """Crea una corrida con parámetros, métricas, tags y artefactos. Devuelve {"run_id", "model_uri"}.
 
-    Re-ajusta el modelo con todo el desarrollo (mide `segundos_entrenamiento`). `train_*` es la media
-    entre cortes del error en entrenamiento. `segundos_cv` suma ajuste y predicción de validación.
+    Con `registrar_modelo=True` re-ajusta el modelo con todo el desarrollo (mide `segundos_entrenamiento`)
+    y lo guarda; sin él no hay ajuste final (es lo que se usa al hacer tuning). `train_*` es la media
+    entre cortes del error en entrenamiento. `segundos_cv` suma ajuste y predicción de validación;
+    `segundos_ajuste_corte_media` es el ajuste medio por corte.
     """
     desarrollo = tabla[tabla["conjunto"] == "desarrollo"]
     res = resumir(resumen_por_corte)
-    estimador, log_objetivo = _estimador_final(modelo)
+    estimador, log_objetivo, log_features = _estimador_final(modelo)
 
     with mlflow.start_run(run_name=nombre, nested=anidada) as run:
         params = {f"hp_{k}": str(v) for k, v in estimador.get_params(deep=False).items()}
         params |= {"estimador": type(estimador).__name__, "semilla": semilla, "log_objetivo": log_objetivo,
-                   "n_features": len(FEATURES), "n_cortes": len(resumen_por_corte), "horizonte": config.HORIZONTE,
+                   "log_features": log_features, "n_features": len(FEATURES),
+                   "n_cortes": len(resumen_por_corte), "horizonte": config.HORIZONTE,
                    "datos_tabla_origen": meta["tabla_origen"], "datos_fuente": meta["fuente"],
                    "datos_fecha_corte": meta["fecha_corte"], "datos_sha256": meta["sha256"],
                    "datos_filas_desarrollo": len(desarrollo),
@@ -80,16 +91,11 @@ def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase,
         mlflow.log_metrics({k: res[k] for k in claves})
         mlflow.log_metric("segundos_cv", float((resumen_por_corte["segundos_ajuste"]
                                                 + resumen_por_corte["segundos_prediccion"]).sum()))
+        mlflow.log_metric("segundos_ajuste_corte_media", float(resumen_por_corte["segundos_ajuste"].mean()))
         for fila in resumen_por_corte.itertuples():
             for n in ["wrmsse", "wape", "sesgo", "exceso_usd"]:
                 mlflow.log_metric(f"corte_{n}", getattr(fila, f"cv_{n}"), step=fila.corte)
             mlflow.log_metric("corte_train_wrmsse", fila.train_wrmsse, step=fila.corte)
-
-        # Ajuste final con todo el desarrollo: es el modelo que se guarda.
-        final = clone(modelo)
-        t0 = perf_counter()
-        final.fit(desarrollo[FEATURES], desarrollo["y"])
-        mlflow.log_metric("segundos_entrenamiento", perf_counter() - t0)
 
         with tempfile.TemporaryDirectory() as tmp:
             ruta = Path(tmp) / "oof.parquet"
@@ -98,6 +104,11 @@ def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase,
 
         model_uri = None
         if registrar_modelo:
+            # Ajuste final con todo el desarrollo: es el modelo que se guarda.
+            final = clone(modelo)
+            t0 = perf_counter()
+            final.fit(desarrollo[FEATURES], desarrollo["y"])
+            mlflow.log_metric("segundos_entrenamiento", perf_counter() - t0)
             ejemplo = desarrollo[FEATURES].head(5)
             # cloudpickle y no skops (el formato por defecto): skops rechaza nuestras clases y, al importarse,
             # carga torch antes que lightgbm, y esa combinación de libomp cierra el proceso en macOS.

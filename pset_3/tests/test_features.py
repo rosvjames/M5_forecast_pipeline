@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from src import config
-from src.features import FEATURES, construir_tabla_semanal, origenes_rejilla
+from src.features import CATALOGO, FEATURES, construir_tabla_semanal, origenes_rejilla
 
 
 def _directo(diario, r):
@@ -38,6 +38,7 @@ def _directo(diario, r):
                          ("evento_religioso", "Religious"), ("evento_deportivo", "Sporting")]:
         sc[nombre] = float(((sem["event_type_1"] == tipo) | (sem["event_type_2"] == tipo)).any())
     sc["n_dias_snap"] = sem["is_snap"].sum()
+    sc["snap_foods"] = sc["n_dias_snap"] if s["cat_id"].iloc[0] == "FOODS" else 0.0
     sc["navidad_en_semana"] = float(sem["is_christmas_closed"].any())
     sc["mes"] = s.loc[o, "month"]
     sc["semana_del_anio"] = s.loc[o, "wm_week_of_year"]
@@ -71,3 +72,22 @@ def test_estructura_de_la_tabla(tabla):
     numericas = [c for c in FEATURES if c not in ("dept_id", "store_id")]
     assert all(tabla[c].dtype == np.float64 for c in numericas)
     assert all(isinstance(v, str) for v in tabla["dept_id"].head())
+
+
+def test_snap_foods_solo_en_foods(diario, tabla):
+    foods = tabla["cat_id"] == "FOODS"
+    assert foods.any() and (~foods).any() and (tabla.loc[foods, "n_dias_snap"] > 0).any()  # la prueba no es vacía
+    np.testing.assert_array_equal(tabla.loc[foods, "snap_foods"], tabla.loc[foods, "n_dias_snap"])
+    assert (tabla.loc[~foods, "snap_foods"] == 0).all()
+    # cálculo directo sobre el diario: días SNAP de [o, o + 6] de una serie FOODS con semanas SNAP
+    r = tabla[foods & (tabla["n_dias_snap"] > 0)].iloc[len(tabla) // 100 % 50]
+    s = diario[(diario["item_id"] == r["item_id"]) & (diario["store_id"] == r["store_id"])]
+    assert s[s["d_num"].between(r["origen"], r["origen"] + 6)]["is_snap"].sum() == r["snap_foods"] > 0
+
+
+def test_catalogo_completo():
+    assert set(CATALOGO) == set(FEATURES)
+    bloques = {"historia", "intermitencia", "tendencia", "precio", "calendario", "categórica"}
+    for nombre, c in CATALOGO.items():
+        assert set(c) == {"bloque", "definicion", "disponible"}, nombre
+        assert c["bloque"] in bloques and c["definicion"].strip() and c["disponible"].strip(), nombre

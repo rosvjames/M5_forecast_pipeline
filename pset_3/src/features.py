@@ -20,10 +20,43 @@ TIPOS_EVENTO = {"evento_cultural": "Cultural", "evento_nacional": "National",
 FEATURES_NUMERICAS_SESGADAS = ["ventas_7d", "ventas_14d", "ventas_28d", "ventas_56d", "ventas_91d", "ventas_ly",
                                "desv_8s", "max_8s", "precio"]
 FEATURES_NUMERICAS_OTRAS = ["semanas_cero_8s", "dias_cero_28d", "dias_desde_venta", "tendencia", "precio_rel_91d",
-                            "n_dias_evento", *TIPOS_EVENTO, "n_dias_snap", "navidad_en_semana",
+                            "n_dias_evento", *TIPOS_EVENTO, "n_dias_snap", "snap_foods", "navidad_en_semana",
                             "mes", "semana_del_anio"]
 FEATURES_CATEGORICAS = ["dept_id", "store_id"]
 FEATURES = FEATURES_NUMERICAS_SESGADAS + FEATURES_NUMERICAS_OTRAS + FEATURES_CATEGORICAS
+
+# Catálogo: una entrada por feature con su bloque, su definición y por qué el dato existe al pronosticar.
+_HIST = "ventas hasta el día anterior al origen"
+_CAL = "calendario publicado de antemano"
+CATALOGO = {
+    "ventas_7d": {"bloque": "historia", "definicion": "Unidades vendidas en la semana previa al origen.", "disponible": _HIST},
+    "ventas_14d": {"bloque": "historia", "definicion": "Unidades vendidas en las 2 semanas previas al origen.", "disponible": _HIST},
+    "ventas_28d": {"bloque": "historia", "definicion": "Unidades vendidas en las 4 semanas previas; base de la regla de negocio (÷ 4).", "disponible": _HIST},
+    "ventas_56d": {"bloque": "historia", "definicion": "Unidades vendidas en las 8 semanas previas al origen.", "disponible": _HIST},
+    "ventas_91d": {"bloque": "historia", "definicion": "Unidades vendidas en las 13 semanas previas al origen.", "disponible": _HIST},
+    "ventas_ly": {"bloque": "historia", "definicion": "Unidades vendidas en la misma semana del año anterior (origen − 364 días); nula con menos de un año de historia.",
+                  "disponible": "ventas de hace un año, todas anteriores al origen"},
+    "desv_8s": {"bloque": "historia", "definicion": "Desviación estándar de los totales semanales de las 8 semanas previas.", "disponible": _HIST},
+    "max_8s": {"bloque": "historia", "definicion": "Máximo de los totales semanales de las 8 semanas previas.", "disponible": _HIST},
+    "semanas_cero_8s": {"bloque": "intermitencia", "definicion": "Semanas sin ninguna venta entre las 8 previas.", "disponible": _HIST},
+    "dias_cero_28d": {"bloque": "intermitencia", "definicion": "Proporción de los 28 días previos sin ventas.", "disponible": _HIST},
+    "dias_desde_venta": {"bloque": "intermitencia", "definicion": "Días transcurridos desde la última venta, con tope en 91.", "disponible": _HIST},
+    "tendencia": {"bloque": "tendencia", "definicion": "Razón (ventas_7d + 1) / (ventas_28d / 4 + 1): la última semana frente a la media de 28 días.", "disponible": _HIST},
+    "precio": {"bloque": "precio", "definicion": "Precio de venta del día anterior al origen.", "disponible": "precio vigente el día anterior al origen"},
+    "precio_rel_91d": {"bloque": "precio", "definicion": "Precio del día previo dividido por el precio medio de los 91 días previos.", "disponible": "precios de días anteriores al origen"},
+    "n_dias_evento": {"bloque": "calendario", "definicion": "Días con evento en la semana objetivo.", "disponible": _CAL},
+    "evento_cultural": {"bloque": "calendario", "definicion": "1 si la semana objetivo tiene un evento cultural.", "disponible": _CAL},
+    "evento_nacional": {"bloque": "calendario", "definicion": "1 si la semana objetivo tiene un evento nacional.", "disponible": _CAL},
+    "evento_religioso": {"bloque": "calendario", "definicion": "1 si la semana objetivo tiene un evento religioso.", "disponible": _CAL},
+    "evento_deportivo": {"bloque": "calendario", "definicion": "1 si la semana objetivo tiene un evento deportivo.", "disponible": _CAL},
+    "n_dias_snap": {"bloque": "calendario", "definicion": "Días SNAP (cupones de alimentos) de la tienda en la semana objetivo.", "disponible": "calendario SNAP publicado de antemano"},
+    "snap_foods": {"bloque": "calendario", "definicion": "n_dias_snap si el producto es de la categoría FOODS, 0 en otro caso.", "disponible": "calendario SNAP publicado de antemano y categoría fija del producto"},
+    "navidad_en_semana": {"bloque": "calendario", "definicion": "1 si la semana objetivo incluye el cierre de Navidad.", "disponible": _CAL},
+    "mes": {"bloque": "calendario", "definicion": "Mes del día de origen.", "disponible": _CAL},
+    "semana_del_anio": {"bloque": "calendario", "definicion": "Semana del año del día de origen.", "disponible": _CAL},
+    "dept_id": {"bloque": "categórica", "definicion": "Departamento del producto.", "disponible": "atributo fijo del producto"},
+    "store_id": {"bloque": "categórica", "definicion": "Tienda de la serie.", "disponible": "atributo fijo de la serie"},
+}
 
 # Primer origen de la rejilla (d_3): la rejilla está anclada en la semana de la prueba.
 PRIMER_ORIGEN = (config.D_PRUEBA_INI - 1) % 7 + 1
@@ -164,6 +197,8 @@ def construir_tabla_semanal(diario: pd.DataFrame) -> pd.DataFrame:
         tabla[nombre] = valores[s_idx, o_idx].astype(float)
     for nombre, valores in {**historia, **calendario}.items():
         tabla[nombre] = valores[s_idx, o_idx].astype("float64")
+    # SNAP solo actúa en FOODS: es calendario de la semana objetivo por una categoría fija del producto.
+    tabla["snap_foods"] = np.where(tabla["cat_id"] == "FOODS", tabla["n_dias_snap"], 0.0)
     tabla["conjunto"] = np.where(tabla["origen"] >= config.D_PRUEBA_INI, "prueba", "desarrollo")
 
     tabla = pd.DataFrame(tabla)
