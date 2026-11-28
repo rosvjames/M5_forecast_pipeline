@@ -46,6 +46,16 @@ MODELO_REGISTRADO = "m5-forecast-modelo"
 # ---------- Modo desarrollo ----------
 # Solo para trabajar sin conexión a Snowflake: M5_DATOS_DEV=1 usa la copia local de data/dev y un
 # experimento aparte, para que sus corridas no se mezclen con las del experimento real.
+# Lo que produce (caché del LLM, corridas.csv) tampoco va a docs/: nunca se confunde con evidencia.
+DIR_EVIDENCIA = RAIZ / "docs"  # salidas versionadas: corridas.csv y caché de respuestas del LLM
 if os.environ.get("M5_DATOS_DEV") == "1":
     DATA_DIR = RAIZ / "data" / "dev"
+    DIR_EVIDENCIA = DATA_DIR
     EXPERIMENTO = "m5-forecast-dev"
+    MODELO_REGISTRADO = "m5-forecast-modelo-dev"
+# Solo para ensayos: permite dirigir las corridas a otro experimento sin tocar el oficial.
+EXPERIMENTO = os.environ.get("M5_EXPERIMENTO", EXPERIMENTO)
+
+# ---------- Ajuste de hiperparámetros ----------
+# 30 configuraciones por modelo es el valor oficial (mínimo del enunciado); la variable solo sirve para ensayos rápidos.
+N_CONFIG_TUNING = int(os.environ.get("M5_N_CONFIG", 30))

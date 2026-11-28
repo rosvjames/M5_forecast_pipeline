@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+from contextlib import nullcontext
 from pathlib import Path
 from time import perf_counter
 
@@ -59,7 +60,8 @@ def _estimador_final(modelo):
 
 
 def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase, familia, semilla,
-                      registrar_modelo=True, anidada=False, parametros_extra=None, tags_extra=None) -> dict:
+                      registrar_modelo=True, anidada=False, parametros_extra=None, tags_extra=None,
+                      en_curso=False) -> dict:
     """Crea una corrida con parámetros, métricas, tags y artefactos. Devuelve {"run_id", "model_uri"}.
 
     Con `registrar_modelo=True` re-ajusta el modelo con todo el desarrollo (mide `segundos_entrenamiento`)
@@ -68,12 +70,13 @@ def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase,
     hiperparámetros `hp_*`, ni ajuste final, ni modelo registrado (se ignora `registrar_modelo`); `estimador`,
     `log_objetivo` y `log_features` salen de `parametros_extra` o quedan en "no_aplica".
     `segundos_cv` suma ajuste y predicción de validación; `segundos_ajuste_corte_media` es el ajuste medio por corte.
+    Con `en_curso=True` no abre una corrida: registra todo en la corrida activa (es lo que hace el tuning con su padre).
     """
     desarrollo = tabla[tabla["conjunto"] == "desarrollo"]
     res = resumir(resumen_por_corte)
     estimador, log_objetivo, log_features = _estimador_final(modelo)
 
-    with mlflow.start_run(run_name=nombre, nested=anidada) as run:
+    with (nullcontext(mlflow.active_run()) if en_curso else mlflow.start_run(run_name=nombre, nested=anidada)) as run:
         params = {} if estimador is None else {f"hp_{k}": str(v) for k, v in estimador.get_params(deep=False).items()}
         params |= {"estimador": "no_aplica" if estimador is None else type(estimador).__name__,
                    "semilla": semilla, "log_objetivo": log_objetivo,

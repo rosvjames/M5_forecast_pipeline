@@ -24,7 +24,7 @@ from src import config
 MODELO_LLM = "claude-opus-5-5"  # el modelo más capaz y reciente recomendado para uso general
 SEMANAS_CONTEXTO_LLM = 26  # semanas de historia que se muestran en el prompt
 N_SERIES_LLM = 30  # series que se pronostican con el LLM
-RUTA_CACHE = config.RAIZ / "docs" / "llm_cache.jsonl"
+RUTA_CACHE = config.DIR_EVIDENCIA / "llm_cache.jsonl"
 
 # Este modelo siempre piensa; el esfuerzo bajo y el tope de tokens mantienen la respuesta corta y barata.
 # El tope incluye los tokens de razonamiento, por eso es mayor que la respuesta (un JSON de una línea).
