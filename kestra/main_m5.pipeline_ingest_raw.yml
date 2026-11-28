@@ -104,7 +104,8 @@ tasks:
     env:
       KAGGLE_API_TOKEN: "{{ secret('KAGGLE_API_TOKEN') }}"
     beforeCommands:
-      - pip install --quiet --no-cache-dir kaggle
+      # Versiones fijas: kaggle 2.2.5 importa `six` pero no lo declara como dependencia.
+      - pip install --quiet --no-cache-dir kaggle==2.2.5 six==1.17.0
     commands:
       - set -eu
       - kaggle competitions download -c m5-forecasting-accuracy
