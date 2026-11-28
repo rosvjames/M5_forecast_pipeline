@@ -54,7 +54,7 @@ Los notebooks viven en `notebooks/` y se ejecutan en este orden; cada uno depend
 | 3 | `03_baseline_candidatos.ipynb` | Líneas base (ingenua y regla de negocio), preparación de datos y cinco candidatos (Ridge, Random Forest, LightGBM, MLP y un modelo fundacional zero-shot), más un pronóstico con un LLM. | ~25 min |
 | 4 | `04_tuning.ipynb` | Ajuste de hiperparámetros (30 configuraciones por modelo) de los tres mejores candidatos entrenables. | ~1,5 a 2 h |
 | 5 | `05_seleccion.ipynb` | Elige ganador y segundo con la validación, compara con la regla de negocio, los evalúa una sola vez en la prueba, mide costo y explicabilidad, los registra (`champion` y `challenger`), reproduce la métrica en un proceso limpio y exporta `docs/corridas.csv`. | ~1 min |
-| 6 | `06_validacion_complementaria.ipynb` | Comprobaciones que no cambian ninguna decisión ni escriben corridas: CV temporal frente a CV al azar (`docs/validacion_esquemas.csv`), desempate por `exceso_usd` con el cuantil calibrado fuera de muestra, MLP con el objetivo escalado y reproducción de la métrica del campeón en un notebook limpio. | ~15 a 30 min |
+| 6 | `06_validacion_complementaria.ipynb` | Comprobaciones que no cambian ninguna decisión ni escriben corridas; lee los hiperparámetros de `docs/corridas.csv`, así que cualquier integrante lo puede correr con su propia OBT, sin el MLflow del experimento: CV temporal frente a CV al azar (`docs/validacion_esquemas.csv`), desempate por `exceso_usd` con el cuantil calibrado fuera de muestra, MLP con el objetivo escalado y reproducción de la métrica del campeón en un notebook limpio. | ~15 a 30 min |
 
 Para ejecutarlos todos en orden y guardar las salidas en los propios archivos (desde `pset_3/`, con MLflow levantado):
 
@@ -75,7 +75,7 @@ Los notebooks 03, 04 y 05 se niegan a duplicar corridas (no borran nada). Para r
 - **04:** las corridas con `fase = tuning` (padres e hijas).
 - **05:** la corrida con `fase = final` y todas las versiones del modelo registrado `m5-forecast-modelo`.
 
-Repetir un notebook obliga a repetir los siguientes. Los notebooks 01, 02 y 06 no escriben en MLflow y se pueden repetir libremente (el 06 solo lee el registro que deja el 05).
+Repetir un notebook obliga a repetir los siguientes. Los notebooks 01, 02 y 06 no escriben en MLflow y se pueden repetir libremente (el 06 usa el registro del 05 solo si está disponible).
 
 ### En Windows (PowerShell)
 
