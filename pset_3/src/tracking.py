@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 from contextlib import nullcontext
+from math import isnan
 from pathlib import Path
 from time import perf_counter
 
@@ -66,9 +67,9 @@ def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase,
 
     Con `registrar_modelo=True` re-ajusta el modelo con todo el desarrollo (mide `segundos_entrenamiento`)
     y lo guarda; sin él no hay ajuste final (es lo que se usa al hacer tuning). `train_*` es la media
-    entre cortes del error en entrenamiento. Con `modelo=None` (predictor sin objeto scikit-learn) no hay
-    hiperparámetros `hp_*`, ni ajuste final, ni modelo registrado (se ignora `registrar_modelo`); `estimador`,
-    `log_objetivo` y `log_features` salen de `parametros_extra` o quedan en "no_aplica".
+    entre cortes del error en entrenamiento (si es NaN, porque solo se evaluó la validación, no se registra).
+    Con `modelo=None` (predictor sin objeto scikit-learn) no hay hiperparámetros `hp_*`, ni ajuste final,
+    ni modelo registrado (se ignora `registrar_modelo`); `estimador`, `log_objetivo` y `log_features` salen de `parametros_extra` o quedan en "no_aplica".
     `segundos_cv` suma ajuste y predicción de validación; `segundos_ajuste_corte_media` es el ajuste medio por corte.
     Con `en_curso=True` no abre una corrida: registra todo en la corrida activa (es lo que hace el tuning con su padre).
     """
@@ -96,14 +97,15 @@ def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase,
         claves = [f"{pre}_{n}" for n in ["wrmsse", "wape", "sesgo", "mae"] for pre in ("train", "brecha")]
         claves += [f"cv_{n}_{est}" for n in ["wrmsse", "wape", "sesgo", "mae", "exceso_usd"] for est in ("media", "std")]
         claves += ["cv_ss_usd_media", "cv_faltante_usd_media"]
-        mlflow.log_metrics({k: res[k] for k in claves})
+        mlflow.log_metrics({k: res[k] for k in claves if not isnan(res[k])})  # sin entrenamiento: train_* y brecha_* en NaN
         mlflow.log_metric("segundos_cv", float((resumen_por_corte["segundos_ajuste"]
                                                 + resumen_por_corte["segundos_prediccion"]).sum()))
         mlflow.log_metric("segundos_ajuste_corte_media", float(resumen_por_corte["segundos_ajuste"].mean()))
         for fila in resumen_por_corte.itertuples():
             for n in ["wrmsse", "wape", "sesgo", "exceso_usd"]:
                 mlflow.log_metric(f"corte_{n}", getattr(fila, f"cv_{n}"), step=fila.corte)
-            mlflow.log_metric("corte_train_wrmsse", fila.train_wrmsse, step=fila.corte)
+            if not isnan(fila.train_wrmsse):
+                mlflow.log_metric("corte_train_wrmsse", fila.train_wrmsse, step=fila.corte)
 
         with tempfile.TemporaryDirectory() as tmp:
             ruta = Path(tmp) / "oof.parquet"
@@ -118,10 +120,12 @@ def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase,
             final.fit(desarrollo[FEATURES], desarrollo["y"])
             mlflow.log_metric("segundos_entrenamiento", perf_counter() - t0)
             ejemplo = desarrollo[FEATURES].head(5)
+            t0 = perf_counter()
             # cloudpickle y no skops (el formato por defecto): skops rechaza nuestras clases y, al importarse,
             # carga torch antes que lightgbm, y esa combinación de libomp cierra el proceso en macOS.
             info = mlflow.sklearn.log_model(final, name="modelo", signature=infer_signature(ejemplo, final.predict(ejemplo)),
                                             input_example=ejemplo, code_paths=[str(config.RAIZ / "src")],
                                             serialization_format="cloudpickle")
+            mlflow.log_metric("segundos_registro_modelo", perf_counter() - t0)  # serializar y subir el modelo
             model_uri = info.model_uri
     return {"run_id": run.info.run_id, "model_uri": model_uri}

@@ -30,3 +30,4 @@ docs/roadmap_pset2.md
 pset_3/data/
 mlruns/
 .ipynb_checkpoints/
+mlflow.db

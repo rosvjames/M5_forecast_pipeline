@@ -8,7 +8,7 @@ from sklearn.linear_model import Ridge
 
 from src.features import FEATURES, FEATURES_NUMERICAS_SESGADAS
 from src.pipeline import RecorteNoNegativo, construir_modelo, construir_preprocesador, construir_regla
-from src.validacion import evaluar_cv, inventario, resumir, sesgo, wape, wrmsse
+from src.validacion import CortesTemporales, evaluar_cv, inventario, resumir, sesgo, wape, wrmsse
 
 
 def test_wrmsse_a_mano():
@@ -158,3 +158,58 @@ def test_evaluar_predicciones_exige_indice_y_sin_nulos(tabla):
     con_nulo.iloc[0] = np.nan  # la primera fila (origen más antiguo) está en el entrenamiento del primer corte
     with pytest.raises(ValueError, match="nulos"):
         evaluar_predicciones(tabla, con_nulo)
+
+
+def _subconjunto(tabla, n=8):
+    """Pronóstico de la regla solo en `n` filas de validación por corte; el resto, nulo."""
+    pred = pd.Series(np.nan, index=tabla.index)
+    base = tabla["ventas_28d"] / 4
+    for _, val in CortesTemporales().split(tabla):
+        pred.iloc[val[:n]] = base.iloc[val[:n]]
+    return pred
+
+
+def test_evaluar_predicciones_solo_validacion_deja_train_en_nan(tabla):
+    from src.validacion import evaluar_predicciones
+
+    res_cv, _ = evaluar_cv(construir_regla(), tabla)
+    res, oof = evaluar_predicciones(tabla, tabla["ventas_28d"] / 4, solo_validacion=True)
+    assert res[[f"train_{n}" for n in ["wrmsse", "wape", "sesgo", "mae"]]].isna().all().all()
+    cv = [c for c in res_cv.columns if c.startswith("cv_")]  # la validación no cambia
+    pd.testing.assert_frame_equal(res[cv], res_cv[cv], check_exact=True)
+    assert np.isnan(resumir(res)["train_wrmsse"]) and np.isnan(resumir(res)["brecha_wrmsse"])
+
+
+def test_evaluar_predicciones_subconjunto_de_filas(tabla):
+    from src.validacion import evaluar_predicciones
+
+    pred = _subconjunto(tabla)
+    res, oof = evaluar_predicciones(tabla, pred, solo_validacion=True)
+    assert (res["filas_validacion"] == 8).all() and len(oof) == 8 * len(res)
+    assert not oof["pred"].isna().any()
+    # sin solo_validacion, los nulos siguen siendo un error
+    with pytest.raises(ValueError, match="nulos"):
+        evaluar_predicciones(tabla, pred)
+    # un corte sin ninguna fila pronosticada también lo es
+    pred.iloc[CortesTemporales().split(tabla).__next__()[1]] = np.nan
+    with pytest.raises(ValueError, match="ninguna fila"):
+        evaluar_predicciones(tabla, pred, solo_validacion=True)
+
+
+def test_evaluar_predicciones_segmento_global(tabla):
+    from src.validacion import evaluar_predicciones
+
+    pred = tabla["ventas_28d"] / 4
+    por_dept, _ = evaluar_predicciones(tabla, pred, solo_validacion=True)  # segmento por defecto: dept_id
+    glob, _ = evaluar_predicciones(tabla, pred, solo_validacion=True, segmento=None)
+    # métricas de pronóstico iguales; la de negocio cambia porque el cuantil se calibra con todas las filas juntas
+    pd.testing.assert_series_equal(glob["cv_wrmsse"], por_dept["cv_wrmsse"], check_exact=True)
+    assert not np.allclose(glob["cv_exceso_usd"], por_dept["cv_exceso_usd"])
+    # a mano para el primer corte: un solo cuantil sobre todas las filas de validación
+    _, val = next(CortesTemporales().split(tabla))
+    v = tabla.iloc[val]
+    esperado = inventario(v["y"], pred.iloc[val], v["_escala"], v["precio"], np.zeros(len(v)))
+    assert glob["cv_exceso_usd"].iloc[0] == pytest.approx(esperado["exceso_usd"])
+    # y por una columna distinta
+    por_cat, _ = evaluar_predicciones(tabla, pred, solo_validacion=True, segmento="cat_id")
+    assert por_cat["cv_exceso_usd"].notna().all()

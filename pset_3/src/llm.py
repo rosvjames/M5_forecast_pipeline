@@ -22,6 +22,10 @@ import pandas as pd
 from src import config
 
 MODELO_LLM = "claude-opus-5-5"  # el modelo más capaz y reciente recomendado para uso general
+# Precios de MODELO_LLM en USD por millón de tokens (sin caché de prompts ni descuentos). Fuente: tabla "Current Models"
+# de la skill claude-api, valores en caché al 2026-11-03; hay que revisarlos si cambia MODELO_LLM o el precio.
+PRECIO_ENTRADA_USD_MTOK = 4.00
+PRECIO_SALIDA_USD_MTOK = 20.00
 SEMANAS_CONTEXTO_LLM = 26  # semanas de historia que se muestran en el prompt
 N_SERIES_LLM = 30  # series que se pronostican con el LLM
 RUTA_CACHE = config.DIR_EVIDENCIA / "llm_cache.jsonl"
@@ -164,6 +168,11 @@ def costo_cache(ruta_cache: Path = RUTA_CACHE) -> dict:
     return {"llamadas": len(registros),
             "tokens_entrada": sum(r["tokens_entrada"] for r in registros),
             "tokens_salida": sum(r["tokens_salida"] for r in registros)}
+
+
+def costo_usd(tokens_entrada: int, tokens_salida: int) -> float:
+    """Costo en dólares de esos tokens al precio de MODELO_LLM (constantes PRECIO_*_USD_MTOK)."""
+    return (tokens_entrada * PRECIO_ENTRADA_USD_MTOK + tokens_salida * PRECIO_SALIDA_USD_MTOK) / 1e6
 
 
 # ---------------------------------------------------------------------------------------------

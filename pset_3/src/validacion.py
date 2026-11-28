@@ -111,14 +111,21 @@ def _metricas(sub: pd.DataFrame, pred) -> dict:
             "wape": wape(sub["y"], pred), "sesgo": sesgo(sub["y"], pred), "mae": mae(sub["y"], pred)}
 
 
-def _corte(k, tabla, ent, val, pred_ent, pred_val, t_ajuste, t_pred):
-    """Métricas de un corte (entrenamiento y validación) y sus predicciones fuera de muestra."""
-    entrenamiento, validacion = tabla.iloc[ent], tabla.iloc[val]
-    negocio = inventario(validacion["y"], pred_val, validacion["_escala"], validacion["precio"],
-                         validacion["dept_id"])
+def _corte(k, tabla, ent, val, pred_ent, pred_val, t_ajuste, t_pred, segmento="dept_id"):
+    """Métricas de un corte (entrenamiento y validación) y sus predicciones fuera de muestra.
+
+    `pred_ent=None` deja las métricas de entrenamiento en NaN. `segmento` es la columna de `tabla` por la que se
+    calibra el cuantil de la métrica de negocio; `None` usa un solo segmento global.
+    """
+    validacion = tabla.iloc[val]
+    seg = np.zeros(len(validacion), int) if segmento is None else validacion[segmento]
+    negocio = inventario(validacion["y"], pred_val, validacion["_escala"], validacion["precio"], seg)
     fila = {"corte": k, "origen_val_ini": int(validacion["origen"].min()),
             "filas_entrenamiento": len(ent), "filas_validacion": len(val)}
-    fila |= {f"train_{n}": v for n, v in _metricas(entrenamiento, pred_ent).items()}
+    if pred_ent is None:
+        fila |= {f"train_{n}": np.nan for n in ["wrmsse", "wape", "sesgo", "mae"]}
+    else:
+        fila |= {f"train_{n}": v for n, v in _metricas(tabla.iloc[ent], pred_ent).items()}
     fila |= {f"cv_{n}": v for n, v in _metricas(validacion, pred_val).items()}
     fila |= {f"cv_{n}": negocio[n] for n in ["servicio", "exceso_usd", "faltante_usd", "ss_usd", "rop_usd"]}
     fila |= {"segundos_ajuste": t_ajuste, "segundos_prediccion": t_pred}
@@ -155,12 +162,18 @@ def evaluar_cv(modelo, tabla: pd.DataFrame, cortes=None) -> tuple[pd.DataFrame, 
     return pd.DataFrame(filas), pd.concat(oof, ignore_index=True)
 
 
-def evaluar_predicciones(tabla: pd.DataFrame, pred: pd.Series, cortes=None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def evaluar_predicciones(tabla: pd.DataFrame, pred: pd.Series, cortes=None, solo_validacion: bool = False,
+                         segmento: str | None = "dept_id") -> tuple[pd.DataFrame, pd.DataFrame]:
     """Mismo resultado que `evaluar_cv` para un predictor que no se ajusta (modelo fundacional, LLM).
 
     `pred` es una Serie con el mismo índice que `tabla`; solo se leen las filas de desarrollo que usan los cortes,
     y ninguna puede ser nula. Las métricas `train_*` se calculan con las filas de entrenamiento de cada corte
     (el predictor no aprende de ellas: es el mismo pronóstico hecho sobre esas filas); `segundos_ajuste` es 0.
+
+    Con `solo_validacion=True` solo se lee la validación: las métricas `train_*` quedan en NaN y se evalúan
+    únicamente las filas de validación que tienen pronóstico (un subconjunto de filas; las demás pueden ser
+    nulas). Un corte sin ninguna fila pronosticada lanza ValueError. `segmento` es la columna que define los
+    segmentos de la métrica de negocio (por defecto `dept_id`); `None` usa un solo segmento global.
     """
     if not pred.index.equals(tabla.index):
         raise ValueError("`pred` debe tener el mismo índice que `tabla`.")
@@ -168,9 +181,16 @@ def evaluar_predicciones(tabla: pd.DataFrame, pred: pd.Series, cortes=None) -> t
     cortes = CortesTemporales() if cortes is None else cortes
     filas, oof = [], []
     for k, (ent, val) in enumerate(cortes.split(tabla)):
-        if np.isnan(valores[ent]).any() or np.isnan(valores[val]).any():
-            raise ValueError(f"`pred` tiene nulos en las filas del corte {k}.")
-        fila, salida = _corte(k, tabla, ent, val, valores[ent], valores[val], 0.0, 0.0)
+        if solo_validacion:
+            val = val[~np.isnan(valores[val])]
+            if len(val) == 0:
+                raise ValueError(f"`pred` no tiene ninguna fila de validación en el corte {k}.")
+            pred_ent = None
+        else:
+            if np.isnan(valores[ent]).any() or np.isnan(valores[val]).any():
+                raise ValueError(f"`pred` tiene nulos en las filas del corte {k}.")
+            pred_ent = valores[ent]
+        fila, salida = _corte(k, tabla, ent, val, pred_ent, valores[val], 0.0, 0.0, segmento)
         filas.append(fila)
         oof.append(salida)
     return pd.DataFrame(filas), pd.concat(oof, ignore_index=True)

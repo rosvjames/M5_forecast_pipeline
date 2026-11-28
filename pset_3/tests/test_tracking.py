@@ -64,3 +64,14 @@ def test_corrida_sin_modelo(servidor, tabla):
     # sin parametros_extra, el estimador queda "no_aplica"
     r2 = registrar_corrida("prueba2", None, tabla, META, resumen, oof, "prueba", "fundacional", 0, registrar_modelo=True)
     assert mlflow.get_run(r2["run_id"]).data.params["estimador"] == "no_aplica" and r2["model_uri"] is None
+
+
+def test_corrida_solo_validacion_no_registra_metricas_de_entrenamiento(servidor, tabla):
+    from src.validacion import evaluar_predicciones
+
+    resumen, oof = evaluar_predicciones(tabla, tabla["ventas_28d"] / 4, solo_validacion=True, segmento=None)
+    r = registrar_corrida("prueba", None, tabla, META, resumen, oof, "prueba", "llm_prompting", 0)
+    datos = mlflow.get_run(r["run_id"]).data
+    assert not [k for k in datos.metrics if k.startswith(("train_", "brecha_", "corte_train_"))]
+    assert datos.metrics["cv_wrmsse_media"] == pytest.approx(resumen["cv_wrmsse"].mean())
+    assert "cv_exceso_usd_media" in datos.metrics and "corte_wrmsse" in datos.metrics

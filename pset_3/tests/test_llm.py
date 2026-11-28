@@ -244,3 +244,11 @@ def test_clave_depende_del_modelo_y_del_prompt(fila, historia):
     p = llm.construir_prompt(fila, historia)
     assert llm._clave("a", p) != llm._clave("b", p)
     assert llm._clave("a", p) != llm._clave("a", {**p, "user": p["user"] + " "})
+
+
+def test_costo_usd():
+    assert llm.costo_usd(0, 0) == 0
+    assert llm.costo_usd(1_000_000, 0) == pytest.approx(llm.PRECIO_ENTRADA_USD_MTOK)
+    assert llm.costo_usd(0, 1_000_000) == pytest.approx(llm.PRECIO_SALIDA_USD_MTOK)
+    assert llm.costo_usd(2_000, 500) == pytest.approx(
+        (2_000 * llm.PRECIO_ENTRADA_USD_MTOK + 500 * llm.PRECIO_SALIDA_USD_MTOK) / 1e6)
