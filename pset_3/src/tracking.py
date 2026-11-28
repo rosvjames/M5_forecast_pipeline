@@ -31,12 +31,17 @@ def configurar(experimento: str = config.EXPERIMENTO) -> None:
 
 
 def commit_git() -> str:
-    """Hash corto de HEAD; con sufijo `-dirty` si hay cambios sin commitear en src/ o notebooks/."""
+    """Hash corto de HEAD; con sufijo `-dirty` si hay cambios sin commitear en `src/`.
+
+    Solo `src/` cuenta: es el código que determina los resultados. Los notebooks no, porque ejecutarlos
+    reescribe sus salidas y, de contarlos, todas las corridas posteriores al primer notebook saldrían
+    `-dirty` aunque el código no hubiera cambiado.
+    """
     def git(*args):
         return subprocess.run(["git", *args], cwd=config.RAIZ, capture_output=True, text=True, check=True).stdout.strip()
 
     hash_corto = git("rev-parse", "--short", "HEAD")
-    sucio = git("status", "--porcelain", "--", "src", "notebooks")
+    sucio = git("status", "--porcelain", "--", "src")
     return hash_corto + ("-dirty" if sucio else "")
 
 

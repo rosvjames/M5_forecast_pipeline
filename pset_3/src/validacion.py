@@ -105,7 +105,8 @@ def inventario(y, pred, escala, precio, segmento, nivel=config.NIVEL_SERVICIO, c
 # ---------------------------------------------------------------------------------------------
 # Evaluación con los cortes temporales
 # ---------------------------------------------------------------------------------------------
-def _metricas(sub: pd.DataFrame, pred) -> dict:
+def metricas(sub: pd.DataFrame, pred) -> dict:
+    """wrmsse, wape, sesgo y mae de `pred` sobre las filas de `sub` (necesita item_id, store_id, y, _escala y _peso)."""
     serie = sub["item_id"] + "|" + sub["store_id"]
     return {"wrmsse": wrmsse(sub["y"], pred, sub["_escala"], sub["_peso"], serie),
             "wape": wape(sub["y"], pred), "sesgo": sesgo(sub["y"], pred), "mae": mae(sub["y"], pred)}
@@ -125,8 +126,8 @@ def _corte(k, tabla, ent, val, pred_ent, pred_val, t_ajuste, t_pred, segmento="d
     if pred_ent is None:
         fila |= {f"train_{n}": np.nan for n in ["wrmsse", "wape", "sesgo", "mae"]}
     else:
-        fila |= {f"train_{n}": v for n, v in _metricas(tabla.iloc[ent], pred_ent).items()}
-    fila |= {f"cv_{n}": v for n, v in _metricas(validacion, pred_val).items()}
+        fila |= {f"train_{n}": v for n, v in metricas(tabla.iloc[ent], pred_ent).items()}
+    fila |= {f"cv_{n}": v for n, v in metricas(validacion, pred_val).items()}
     fila |= {f"cv_{n}": negocio[n] for n in ["servicio", "exceso_usd", "faltante_usd", "ss_usd", "rop_usd"]}
     fila |= {"segundos_ajuste": t_ajuste, "segundos_prediccion": t_pred}
 

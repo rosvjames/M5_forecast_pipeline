@@ -1,11 +1,14 @@
 """Registro de corridas: parámetros y métricas que dependen del modelo y de `registrar_modelo`."""
+import subprocess
+
 import mlflow
 import pytest
 from sklearn.dummy import DummyRegressor
 
+from src import config
 from src.features import FEATURES
 from src.pipeline import construir_modelo, construir_regla
-from src.tracking import registrar_corrida
+from src.tracking import commit_git, registrar_corrida
 from src.validacion import evaluar_cv
 
 META = {"tabla_origen": "PRUEBA", "fuente": "prueba", "fecha_corte": "2016-05-22", "sha256": "0" * 64}
@@ -75,3 +78,22 @@ def test_corrida_solo_validacion_no_registra_metricas_de_entrenamiento(servidor,
     assert not [k for k in datos.metrics if k.startswith(("train_", "brecha_", "corte_train_"))]
     assert datos.metrics["cv_wrmsse_media"] == pytest.approx(resumen["cv_wrmsse"].mean())
     assert "cv_exceso_usd_media" in datos.metrics and "corte_wrmsse" in datos.metrics
+
+
+def test_commit_git_solo_marca_dirty_por_src(tmp_path, monkeypatch):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    for carpeta in ("src", "notebooks"):
+        (tmp_path / carpeta).mkdir()
+        (tmp_path / carpeta / "a.txt").write_text("1")
+    git("init")
+    git("add", ".")
+    git("commit", "-m", "inicial")
+    monkeypatch.setattr(config, "RAIZ", tmp_path)
+    limpio = commit_git()
+    assert not limpio.endswith("-dirty")
+    (tmp_path / "notebooks" / "a.txt").write_text("salidas nuevas")  # ejecutar un notebook no ensucia
+    assert commit_git() == limpio
+    (tmp_path / "src" / "a.txt").write_text("codigo nuevo")
+    assert commit_git() == limpio + "-dirty"

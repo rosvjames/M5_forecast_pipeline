@@ -8,6 +8,7 @@ Regla contra la fuga: jamás entra al contexto una semana con `origen` ≥ el de
 """
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 
 import numpy as np
@@ -21,6 +22,14 @@ from src.features import PRIMER_ORIGEN
 @lru_cache(maxsize=2)
 def cargar_pipeline(modelo_id: str, dispositivo: str):
     """Descarga (la primera vez) y carga el pipeline de Chronos en `dispositivo` ("cpu" o "mps")."""
+    # Ruido de la carga que no informa nada del modelo ni de los datos (queda en las salidas guardadas de los notebooks):
+    # aviso de Hugging Face por no usar HF_TOKEN, barras «Loading weights» y una nota de torch sobre redirecciones en macOS.
+    from huggingface_hub.utils import logging as hf_logging
+    from transformers.utils import logging as tf_logging
+
+    hf_logging.set_verbosity_error()
+    tf_logging.disable_progress_bar()
+    logging.getLogger("torch.distributed.elastic.multiprocessing.redirects").setLevel(logging.ERROR)
     from chronos import BaseChronosPipeline
 
     return BaseChronosPipeline.from_pretrained(modelo_id, device_map=dispositivo, dtype=torch.float32)

@@ -6,6 +6,16 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent  # pset_3/
 DATA_DIR = RAIZ / "data"  # snapshot local de la muestra (no se versiona)
 
+
+
+def relativa(ruta) -> str:
+    """Ruta relativa a pset_3/, para mostrarla en las salidas de los notebooks sin rutas absolutas de la máquina."""
+    try:
+        return str(Path(ruta).absolute().relative_to(RAIZ))
+    except ValueError:
+        return Path(ruta).name
+
+
 # ---------- Fuente ----------
 TABLA_ORIGEN = "M5.OBT.OBT_SALES"  # una fila por producto × tienda × día (PSet 2)
 

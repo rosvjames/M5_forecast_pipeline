@@ -23,7 +23,7 @@ from src import config
 
 MODELO_LLM = "claude-opus-5-5"  # el modelo más capaz y reciente recomendado para uso general
 # Precios de MODELO_LLM en USD por millón de tokens (sin caché de prompts ni descuentos). Fuente: tabla "Current Models"
-# de la skill claude-api, valores en caché al 2026-11-03; hay que revisarlos si cambia MODELO_LLM o el precio.
+# publicada por Anthropic, vigentes al 2026-11-03; hay que revisarlos si cambia MODELO_LLM o el precio.
 PRECIO_ENTRADA_USD_MTOK = 4.00
 PRECIO_SALIDA_USD_MTOK = 20.00
 SEMANAS_CONTEXTO_LLM = 26  # semanas de historia que se muestran en el prompt

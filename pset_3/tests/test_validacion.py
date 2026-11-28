@@ -8,7 +8,7 @@ from sklearn.linear_model import Ridge
 
 from src.features import FEATURES, FEATURES_NUMERICAS_SESGADAS
 from src.pipeline import RecorteNoNegativo, construir_modelo, construir_preprocesador, construir_regla
-from src.validacion import CortesTemporales, evaluar_cv, inventario, resumir, sesgo, wape, wrmsse
+from src.validacion import CortesTemporales, evaluar_cv, inventario, mae, metricas, resumir, sesgo, wape, wrmsse
 
 
 def test_wrmsse_a_mano():
@@ -25,6 +25,17 @@ def test_wape_y_sesgo():
     y, pred = np.array([2.0, 8.0]), np.array([4.0, 5.0])
     assert wape(y, pred) == pytest.approx(0.5)
     assert sesgo(y, pred) == pytest.approx(-0.1)
+
+
+def test_metricas_publica_agrupa_las_cuatro():
+    sub = pd.DataFrame({"item_id": ["a", "a", "b", "b"], "store_id": ["s"] * 4, "y": [1.0, 3.0, 10.0, 10.0],
+                        "_escala": [1.0, 1.0, 4.0, 4.0], "_peso": [1.0, 1.0, 3.0, 3.0]})
+    pred = np.array([0.0, 3.0, 8.0, 14.0])
+    m = metricas(sub, pred)
+    assert set(m) == {"wrmsse", "wape", "sesgo", "mae"}
+    assert m["wrmsse"] == pytest.approx(wrmsse(sub["y"], pred, sub["_escala"], sub["_peso"], sub["item_id"] + "|" + sub["store_id"]))
+    assert m["wape"] == pytest.approx(wape(sub["y"], pred)) and m["sesgo"] == pytest.approx(sesgo(sub["y"], pred))
+    assert m["mae"] == pytest.approx(mae(sub["y"], pred))
 
 
 def _datos_inventario(n=4000, escala_constante=True):
