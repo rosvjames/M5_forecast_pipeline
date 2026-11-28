@@ -73,9 +73,15 @@ def _ventana_previa(m: np.ndarray, k: int) -> np.ndarray:
     return sliding_window_view(np.concatenate([relleno, m], axis=1), k, axis=1)[:, : m.shape[1]]
 
 
-def construir_tabla_semanal(diario: pd.DataFrame) -> pd.DataFrame:
-    """Construye la tabla de modelado a partir de la tabla diaria (esquema de la OBT, rectangular)."""
-    D, h = config.D_FIN, config.HORIZONTE
+def _rejilla(diario: pd.DataFrame):
+    """Matrices serie × día y semanas de la rejilla, compartidas por la tabla de modelado y `historia_semanal`.
+
+    Devuelve (llaves, S, col, matriz, unidades, lanza, ini, por_semana, valida, total): `llaves` es el código
+    de serie de cada fila diaria, `col` su columna de día, `lanza` el d_num de lanzamiento de cada serie,
+    `ini` el d_num del primer día de cada semana de la rejilla y `total`/`valida` (serie × semana) las unidades
+    de la semana y si la semana empieza en o después del lanzamiento.
+    """
+    D = config.D_FIN
     llaves = diario.groupby(["item_id", "store_id"], sort=True).ngroup().to_numpy()
     S = int(llaves.max()) + 1
     col = diario["d_num"].to_numpy() - 1  # columna de cada día en las matrices serie × día
@@ -85,12 +91,7 @@ def construir_tabla_semanal(diario: pd.DataFrame) -> pd.DataFrame:
         m[llaves, col] = columna
         return m
 
-    def booleano(serie):
-        return serie.fillna(False).to_numpy(bool)
-
     unidades = matriz(diario["units"].to_numpy(float))
-    precios = matriz(diario["sell_price"].to_numpy(float), vacio=np.nan)
-    ingreso = np.nan_to_num(matriz(diario["revenue"].to_numpy(float), vacio=np.nan))  # sin precio no hay ingreso
     pre = matriz(diario["is_pre_launch"].to_numpy(bool), bool)
 
     # Lanzamiento: primer día con is_pre_launch == False (una serie que nunca lanza queda sin filas).
@@ -106,6 +107,34 @@ def construir_tabla_semanal(diario: pd.DataFrame) -> pd.DataFrame:
 
     valida = ini[None, :] >= lanza[:, None]  # semana empieza en o después del lanzamiento
     total = por_semana(unidades)
+    return llaves, S, col, matriz, unidades, lanza, ini, por_semana, valida, total
+
+
+def historia_semanal(diario: pd.DataFrame) -> pd.DataFrame:
+    """Totales semanales de TODAS las semanas de la rejilla: item_id, store_id, origen, total, valida.
+
+    `origen` es el d_num del primer día de la semana; `total`, las unidades de la semana; `valida`, si la semana
+    empieza en o después del lanzamiento de la serie (antes, el cero es falso: el producto no existía).
+    """
+    llaves, S, _, _, _, _, ini, _, valida, total = _rejilla(diario)
+    primera = np.unique(llaves, return_index=True)[1]
+    atributos = diario.iloc[primera]
+    return pd.DataFrame({"item_id": np.repeat(atributos["item_id"].astype(str).to_numpy(), len(ini)),
+                         "store_id": np.repeat(atributos["store_id"].astype(str).to_numpy(), len(ini)),
+                         "origen": np.tile(ini, S), "total": total.ravel(), "valida": valida.ravel()})
+
+
+def construir_tabla_semanal(diario: pd.DataFrame) -> pd.DataFrame:
+    """Construye la tabla de modelado a partir de la tabla diaria (esquema de la OBT, rectangular)."""
+    D = config.D_FIN
+    llaves, S, col, matriz, unidades, lanza, ini, por_semana, valida, total = _rejilla(diario)
+
+    def booleano(serie):
+        return serie.fillna(False).to_numpy(bool)
+
+    precios = matriz(diario["sell_price"].to_numpy(float), vacio=np.nan)
+    ingreso = np.nan_to_num(matriz(diario["revenue"].to_numpy(float), vacio=np.nan))  # sin precio no hay ingreso
+
     total_v = np.where(valida, total, np.nan)  # semanas previas al lanzamiento: NaN, nunca un cero falso
     ceros_v = np.where(valida, (total == 0).astype(float), np.nan)
     dias_cero_v = np.where(valida, por_semana(unidades == 0), np.nan)

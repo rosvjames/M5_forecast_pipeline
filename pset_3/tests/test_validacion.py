@@ -135,3 +135,26 @@ def test_indicadores_de_nulo(tabla):
     for ajuste, nuevo in [(chica, sin_nulos), (sin_nulos, chica)]:
         pred = construir_modelo(Ridge()).fit(ajuste, ajuste["y"]).predict(nuevo)
         assert pred.shape == (len(nuevo),) and np.isfinite(pred).all()
+
+
+def test_evaluar_predicciones_con_la_regla_igual_a_evaluar_cv(tabla):
+    from src.validacion import evaluar_predicciones
+
+    res_cv, oof_cv = evaluar_cv(construir_regla(), tabla)
+    res, oof = evaluar_predicciones(tabla, tabla["ventas_28d"] / 4)
+    sin_tiempo = [c for c in res_cv.columns if not c.startswith("segundos")]
+    pd.testing.assert_frame_equal(res[sin_tiempo], res_cv[sin_tiempo], check_exact=True)
+    assert (res["segundos_ajuste"] == 0).all()
+    pd.testing.assert_frame_equal(oof, oof_cv, check_exact=True)
+
+
+def test_evaluar_predicciones_exige_indice_y_sin_nulos(tabla):
+    from src.validacion import evaluar_predicciones
+
+    pred = tabla["ventas_28d"] / 4
+    with pytest.raises(ValueError, match="índice"):
+        evaluar_predicciones(tabla, pred.reset_index(drop=True).iloc[::-1])
+    con_nulo = pred.copy()
+    con_nulo.iloc[0] = np.nan  # la primera fila (origen más antiguo) está en el entrenamiento del primer corte
+    with pytest.raises(ValueError, match="nulos"):
+        evaluar_predicciones(tabla, con_nulo)

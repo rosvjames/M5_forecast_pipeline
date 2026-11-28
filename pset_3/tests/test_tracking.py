@@ -45,3 +45,22 @@ def test_corrida_con_modelo_y_log_features(servidor, tabla):
 def test_regla_no_aplica_logs(servidor, tabla):
     datos, _ = _registrar(tabla, construir_regla(), registrar_modelo=False)
     assert datos.params["log_features"] == "no_aplica" and datos.params["log_objetivo"] == "no_aplica"
+
+
+def test_corrida_sin_modelo(servidor, tabla):
+    from src.validacion import evaluar_predicciones
+
+    resumen, oof = evaluar_predicciones(tabla, tabla["ventas_28d"] / 4)
+    extra = {"estimador": "chronos", "hp_contexto": "104"}
+    r = registrar_corrida("prueba", None, tabla, META, resumen, oof, "prueba", "fundacional", 0, parametros_extra=extra)
+    assert r["model_uri"] is None
+    datos = mlflow.get_run(r["run_id"]).data
+    assert datos.params["estimador"] == "chronos" and datos.params["hp_contexto"] == "104"
+    assert datos.params["log_features"] == "no_aplica" and datos.params["log_objetivo"] == "no_aplica"
+    assert not [k for k in datos.params if k.startswith("hp_") and k != "hp_contexto"]
+    assert "segundos_entrenamiento" not in datos.metrics and datos.metrics["segundos_ajuste_corte_media"] == 0
+    assert "cv_wrmsse_media" in datos.metrics and datos.tags["familia"] == "fundacional"
+    assert any(a.path == "oof.parquet" for a in mlflow.MlflowClient().list_artifacts(r["run_id"]))
+    # sin parametros_extra, el estimador queda "no_aplica"
+    r2 = registrar_corrida("prueba2", None, tabla, META, resumen, oof, "prueba", "fundacional", 0, registrar_modelo=True)
+    assert mlflow.get_run(r2["run_id"]).data.params["estimador"] == "no_aplica" and r2["model_uri"] is None

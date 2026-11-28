@@ -111,6 +111,26 @@ def _metricas(sub: pd.DataFrame, pred) -> dict:
             "wape": wape(sub["y"], pred), "sesgo": sesgo(sub["y"], pred), "mae": mae(sub["y"], pred)}
 
 
+def _corte(k, tabla, ent, val, pred_ent, pred_val, t_ajuste, t_pred):
+    """Métricas de un corte (entrenamiento y validación) y sus predicciones fuera de muestra."""
+    entrenamiento, validacion = tabla.iloc[ent], tabla.iloc[val]
+    negocio = inventario(validacion["y"], pred_val, validacion["_escala"], validacion["precio"],
+                         validacion["dept_id"])
+    fila = {"corte": k, "origen_val_ini": int(validacion["origen"].min()),
+            "filas_entrenamiento": len(ent), "filas_validacion": len(val)}
+    fila |= {f"train_{n}": v for n, v in _metricas(entrenamiento, pred_ent).items()}
+    fila |= {f"cv_{n}": v for n, v in _metricas(validacion, pred_val).items()}
+    fila |= {f"cv_{n}": negocio[n] for n in ["servicio", "exceso_usd", "faltante_usd", "ss_usd", "rop_usd"]}
+    fila |= {"segundos_ajuste": t_ajuste, "segundos_prediccion": t_pred}
+
+    salida = validacion[["item_id", "store_id", "origen"]].copy()
+    salida["corte"] = k
+    salida["y"] = validacion["y"].to_numpy()
+    salida["pred"] = pred_val
+    salida[["_escala", "_peso", "precio", "dept_id"]] = validacion[["_escala", "_peso", "precio", "dept_id"]]
+    return fila, salida
+
+
 def evaluar_cv(modelo, tabla: pd.DataFrame, cortes=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Ajusta una copia del modelo en cada corte. Devuelve (resumen por corte, predicciones fuera de muestra).
 
@@ -129,22 +149,29 @@ def evaluar_cv(modelo, tabla: pd.DataFrame, cortes=None) -> tuple[pd.DataFrame, 
         t0 = perf_counter()
         pred_val = m.predict(validacion[FEATURES])
         t_pred = perf_counter() - t0
-
-        negocio = inventario(validacion["y"], pred_val, validacion["_escala"], validacion["precio"],
-                             validacion["dept_id"])
-        fila = {"corte": k, "origen_val_ini": int(validacion["origen"].min()),
-                "filas_entrenamiento": len(ent), "filas_validacion": len(val)}
-        fila |= {f"train_{n}": v for n, v in _metricas(entrenamiento, pred_ent).items()}
-        fila |= {f"cv_{n}": v for n, v in _metricas(validacion, pred_val).items()}
-        fila |= {f"cv_{n}": negocio[n] for n in ["servicio", "exceso_usd", "faltante_usd", "ss_usd", "rop_usd"]}
-        fila |= {"segundos_ajuste": t_ajuste, "segundos_prediccion": t_pred}
+        fila, salida = _corte(k, tabla, ent, val, pred_ent, pred_val, t_ajuste, t_pred)
         filas.append(fila)
+        oof.append(salida)
+    return pd.DataFrame(filas), pd.concat(oof, ignore_index=True)
 
-        salida = validacion[["item_id", "store_id", "origen"]].copy()
-        salida["corte"] = k
-        salida["y"] = validacion["y"].to_numpy()
-        salida["pred"] = pred_val
-        salida[["_escala", "_peso", "precio", "dept_id"]] = validacion[["_escala", "_peso", "precio", "dept_id"]]
+
+def evaluar_predicciones(tabla: pd.DataFrame, pred: pd.Series, cortes=None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Mismo resultado que `evaluar_cv` para un predictor que no se ajusta (modelo fundacional, LLM).
+
+    `pred` es una Serie con el mismo índice que `tabla`; solo se leen las filas de desarrollo que usan los cortes,
+    y ninguna puede ser nula. Las métricas `train_*` se calculan con las filas de entrenamiento de cada corte
+    (el predictor no aprende de ellas: es el mismo pronóstico hecho sobre esas filas); `segundos_ajuste` es 0.
+    """
+    if not pred.index.equals(tabla.index):
+        raise ValueError("`pred` debe tener el mismo índice que `tabla`.")
+    valores = pred.to_numpy(float)
+    cortes = CortesTemporales() if cortes is None else cortes
+    filas, oof = [], []
+    for k, (ent, val) in enumerate(cortes.split(tabla)):
+        if np.isnan(valores[ent]).any() or np.isnan(valores[val]).any():
+            raise ValueError(f"`pred` tiene nulos en las filas del corte {k}.")
+        fila, salida = _corte(k, tabla, ent, val, valores[ent], valores[val], 0.0, 0.0)
+        filas.append(fila)
         oof.append(salida)
     return pd.DataFrame(filas), pd.concat(oof, ignore_index=True)
 

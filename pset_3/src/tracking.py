@@ -43,6 +43,8 @@ def _estimador_final(modelo):
 
     Los dos indicadores son bool, o "no_aplica" si el modelo no tiene preprocesador (la regla de negocio).
     """
+    if modelo is None:  # predictor sin objeto scikit-learn (modelo fundacional, LLM)
+        return None, "no_aplica", "no_aplica"
     e = modelo.steps[-1][1]
     if "prep" in modelo.named_steps:
         sesgadas = next(t for n, t, _ in modelo.named_steps["prep"].transformers if n == "sesgadas")
@@ -62,16 +64,19 @@ def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase,
 
     Con `registrar_modelo=True` re-ajusta el modelo con todo el desarrollo (mide `segundos_entrenamiento`)
     y lo guarda; sin él no hay ajuste final (es lo que se usa al hacer tuning). `train_*` es la media
-    entre cortes del error en entrenamiento. `segundos_cv` suma ajuste y predicción de validación;
-    `segundos_ajuste_corte_media` es el ajuste medio por corte.
+    entre cortes del error en entrenamiento. Con `modelo=None` (predictor sin objeto scikit-learn) no hay
+    hiperparámetros `hp_*`, ni ajuste final, ni modelo registrado (se ignora `registrar_modelo`); `estimador`,
+    `log_objetivo` y `log_features` salen de `parametros_extra` o quedan en "no_aplica".
+    `segundos_cv` suma ajuste y predicción de validación; `segundos_ajuste_corte_media` es el ajuste medio por corte.
     """
     desarrollo = tabla[tabla["conjunto"] == "desarrollo"]
     res = resumir(resumen_por_corte)
     estimador, log_objetivo, log_features = _estimador_final(modelo)
 
     with mlflow.start_run(run_name=nombre, nested=anidada) as run:
-        params = {f"hp_{k}": str(v) for k, v in estimador.get_params(deep=False).items()}
-        params |= {"estimador": type(estimador).__name__, "semilla": semilla, "log_objetivo": log_objetivo,
+        params = {} if estimador is None else {f"hp_{k}": str(v) for k, v in estimador.get_params(deep=False).items()}
+        params |= {"estimador": "no_aplica" if estimador is None else type(estimador).__name__,
+                   "semilla": semilla, "log_objetivo": log_objetivo,
                    "log_features": log_features, "n_features": len(FEATURES),
                    "n_cortes": len(resumen_por_corte), "horizonte": config.HORIZONTE,
                    "datos_tabla_origen": meta["tabla_origen"], "datos_fuente": meta["fuente"],
@@ -103,7 +108,7 @@ def registrar_corrida(nombre, modelo, tabla, meta, resumen_por_corte, oof, fase,
             mlflow.log_artifact(str(ruta))
 
         model_uri = None
-        if registrar_modelo:
+        if registrar_modelo and modelo is not None:
             # Ajuste final con todo el desarrollo: es el modelo que se guarda.
             final = clone(modelo)
             t0 = perf_counter()

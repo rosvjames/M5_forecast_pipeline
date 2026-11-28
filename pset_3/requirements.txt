@@ -15,6 +15,9 @@ pyarrow==26.0.1
 # Modelo fundacional de series de tiempo (Amazon Chronos; arrastra torch)
 chronos-forecasting==2.3.2
 
+# Pronóstico con un LLM (API de Anthropic)
+anthropic==2.14.0
+
 # Conexión a Snowflake con autenticación por llave (key-pair)
 snowflake-connector-python[pandas]==5.2.0
 cryptography==50.0.2

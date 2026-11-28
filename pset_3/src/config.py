@@ -35,6 +35,10 @@ MIN_SEMANAS_HISTORIA = 8  # una fila exige al menos estas semanas completas desd
 # ---------- Métrica de negocio ----------
 NIVEL_SERVICIO = 0.95  # probabilidad objetivo de cubrir la demanda de la semana
 
+# ---------- Modelo fundacional (zero-shot) ----------
+MODELO_FUNDACIONAL = "amazon/chronos-2"  # elegido por factibilidad: ~306 mil pronósticos en menos de 20 min (mps)
+SEMANAS_CONTEXTO_FUNDACIONAL = 104  # semanas de historia que ve el modelo en cada pronóstico
+
 # ---------- MLflow ----------
 EXPERIMENTO = "m5-forecast"
 MODELO_REGISTRADO = "m5-forecast-modelo"

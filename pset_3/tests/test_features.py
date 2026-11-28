@@ -91,3 +91,17 @@ def test_catalogo_completo():
     for nombre, c in CATALOGO.items():
         assert set(c) == {"bloque", "definicion", "disponible"}, nombre
         assert c["bloque"] in bloques and c["definicion"].strip() and c["disponible"].strip(), nombre
+
+
+def test_historia_semanal_coincide_con_y(diario, tabla):
+    """El total de la semana que empieza en `origen` es el `y` de la tabla; las semanas previas al lanzamiento no son válidas."""
+    from src.features import historia_semanal
+
+    h = historia_semanal(diario)
+    assert list(h.columns) == ["item_id", "store_id", "origen", "total", "valida"] and h["valida"].dtype == bool
+    assert len(h) == diario[["item_id", "store_id"]].drop_duplicates().shape[0] * len(h["origen"].unique())
+    muestra = tabla.sample(500, random_state=0)
+    unido = muestra.merge(h, on=["item_id", "store_id", "origen"], how="left", validate="one_to_one")
+    assert unido["total"].notna().all() and unido["valida"].all()
+    np.testing.assert_array_equal(unido["total"].to_numpy(), unido["y"].to_numpy())
+    assert (~h["valida"]).any()  # hay semanas previas al lanzamiento
