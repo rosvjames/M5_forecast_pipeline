@@ -45,6 +45,7 @@ TEXTOS = ["d", "item_id", "dept_id", "cat_id", "store_id", "state_id", "weekday"
 
 ARCHIVO_PARQUET = "obt_muestra.parquet"
 ARCHIVO_META = "obt_muestra.meta.json"
+ARCHIVO_PERFIL = "obt_perfil.json"  # perfil de la tabla completa (solo existe si el snapshot vino de Snowflake)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -121,6 +122,47 @@ def descargar_muestra(con, series: pd.DataFrame) -> pd.DataFrame:
         return cur.fetch_pandas_all()
     finally:
         cur.close()
+
+
+def perfil_obt(con) -> dict:
+    """Perfil de la OBT completa sin descargarla: filas, series, rango de fechas, tipo y nulos por columna.
+
+    Una consulta agregada (nulos = COUNT(*) − COUNT(columna)) y un DESCRIBE TABLE para los tipos de Snowflake.
+    Los nombres de columna se leen del DESCRIBE, así que sirve igual si la tabla las guarda en mayúsculas o minúsculas.
+    """
+    cur = con.cursor()
+    try:
+        cur.execute(f"DESCRIBE TABLE {config.TABLA_ORIGEN}")
+        reales = {fila[0].lower(): (fila[0], str(fila[1])) for fila in cur.fetchall()}  # nombre → (exacto, tipo)
+        faltan = [c for c in COLUMNAS if c not in reales]
+        if faltan:
+            raise RuntimeError(f"{config.TABLA_ORIGEN} no tiene las columnas esperadas: {faltan}")
+        exactos = [reales[c][0] for c in COLUMNAS]
+        if not all(re.fullmatch(r"[A-Za-z0-9_]+", n) for n in exactos):
+            raise ValueError("Hay nombres de columna con caracteres inesperados; no se arma la consulta.")
+
+        nulos = ", ".join(f'COUNT(*) - COUNT("{n}")' for n in exactos)  # una expresión por columna, en orden
+        cur.execute(f'SELECT COUNT(*), COUNT(DISTINCT "{reales["item_id"][0]}", "{reales["store_id"][0]}"), '
+                    f'MIN("{reales["date"][0]}"), MAX("{reales["date"][0]}"), {nulos} FROM {config.TABLA_ORIGEN}')
+        fila = cur.fetchone()
+    finally:
+        cur.close()
+
+    return {
+        "tabla_origen": config.TABLA_ORIGEN,
+        "fecha_consulta": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "filas": int(fila[0]),
+        "series": int(fila[1]),
+        "fecha_min": pd.Timestamp(fila[2]).date().isoformat(),
+        "fecha_max": pd.Timestamp(fila[3]).date().isoformat(),
+        "columnas": {c: {"tipo": reales[c][1], "nulos": int(n)} for c, n in zip(COLUMNAS, fila[4:])},
+    }
+
+
+def cargar_perfil(directorio: Path | str = config.DATA_DIR) -> dict | None:
+    """Perfil de la OBT completa guardado junto al snapshot; None si no existe (fuente distinta de Snowflake)."""
+    ruta = Path(directorio) / ARCHIVO_PERFIL
+    return json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -262,6 +304,7 @@ def _construir_desde_snowflake(directorio: Path) -> None:
         ingresos = ingresos_por_serie(con)
         muestra = seleccionar_muestra(ingresos, config.N_SERIES, config.SEMILLA, config.UMBRAL_ABC)
         bruto = descargar_muestra(con, muestra)
+        perfil = perfil_obt(con)
     finally:
         con.close()
     df = normalizar_tipos(bruto)
@@ -272,6 +315,7 @@ def _construir_desde_snowflake(directorio: Path) -> None:
     meta = crear_meta(df, ingresos, "snowflake", config.TABLA_ORIGEN,
                       config.N_SERIES, config.SEMILLA, config.UMBRAL_ABC)
     guardar_snapshot(df, meta, directorio)
+    (directorio / ARCHIVO_PERFIL).write_text(json.dumps(perfil, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def cargar_datos(directorio: Path | str = config.DATA_DIR, refrescar: bool = False) -> tuple[pd.DataFrame, dict]:

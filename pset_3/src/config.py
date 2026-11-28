@@ -1,4 +1,5 @@
 """Constantes del proyecto (PSet 3). Todo el código lee de aquí; no se repiten números en otros archivos."""
+import os
 from pathlib import Path
 
 # ---------- Rutas (relativas a este archivo, no al directorio de trabajo) ----------
@@ -37,3 +38,10 @@ NIVEL_SERVICIO = 0.95  # probabilidad objetivo de cubrir la demanda de la semana
 # ---------- MLflow ----------
 EXPERIMENTO = "m5-forecast"
 MODELO_REGISTRADO = "m5-forecast-modelo"
+
+# ---------- Modo desarrollo ----------
+# Solo para trabajar sin conexión a Snowflake: M5_DATOS_DEV=1 usa la copia local de data/dev y un
+# experimento aparte, para que sus corridas no se mezclen con las del experimento real.
+if os.environ.get("M5_DATOS_DEV") == "1":
+    DATA_DIR = RAIZ / "data" / "dev"
+    EXPERIMENTO = "m5-forecast-dev"
