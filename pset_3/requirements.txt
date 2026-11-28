@@ -24,6 +24,9 @@ python-dotenv==1.2.4
 matplotlib==3.11.2
 seaborn==0.13.2
 
+# Pruebas
+pytest==9.2.0
+
 # Notebooks
 jupyterlab==4.6.6
 ipykernel==7.4.0

@@ -1,0 +1,39 @@
+"""Constantes del proyecto (PSet 3). Todo el código lee de aquí; no se repiten números en otros archivos."""
+from pathlib import Path
+
+# ---------- Rutas (relativas a este archivo, no al directorio de trabajo) ----------
+RAIZ = Path(__file__).resolve().parent.parent  # pset_3/
+DATA_DIR = RAIZ / "data"  # snapshot local de la muestra (no se versiona)
+
+# ---------- Fuente ----------
+TABLA_ORIGEN = "M5.OBT.OBT_SALES"  # una fila por producto × tienda × día (PSet 2)
+
+# ---------- Prueba final ----------
+D_PRUEBA_INI = 1914  # primer día de la prueba: últimos 28 días (d_1914..d_1941)
+D_FIN = 1941  # último día con ventas observadas
+
+# ---------- Validación ----------
+HORIZONTE = 7  # días que se pronostican desde cada origen
+N_CORTES = 5  # cortes de validación de 28 días, inmediatamente antes de la prueba
+ORIGENES_POR_CORTE = 4  # orígenes por corte (28 días / horizonte de 7)
+D_VALIDACION_INI = 1774  # = 1914 − 5 × 28: primer día de validación
+
+# ---------- Selección de series (clase A) ----------
+# Ventana de 364 días anterior a la validación: la selección no usa información del futuro.
+D_ABC_INI = 1410
+D_ABC_FIN = 1773
+UMBRAL_ABC = 0.80  # la clase A acumula hasta este % del ingreso de la ventana
+N_SERIES = 3000  # tamaño de la muestra estratificada de la clase A
+SEMILLA = 42  # semilla del sorteo (misma entrada y semilla → mismas series)
+
+# ---------- Tabla de modelado semanal ----------
+SEMANAS_ENTRENAMIENTO = 104  # semanas de orígenes de desarrollo (2 años)
+D_ENTRENA_INI = D_PRUEBA_INI - 7 * SEMANAS_ENTRENAMIENTO  # = 1186: primer origen de desarrollo
+MIN_SEMANAS_HISTORIA = 8  # una fila exige al menos estas semanas completas desde el lanzamiento
+
+# ---------- Métrica de negocio ----------
+NIVEL_SERVICIO = 0.95  # probabilidad objetivo de cubrir la demanda de la semana
+
+# ---------- MLflow ----------
+EXPERIMENTO = "m5-forecast"
+MODELO_REGISTRADO = "m5-forecast-modelo"
