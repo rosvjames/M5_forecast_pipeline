@@ -1,0 +1,30 @@
+# Dependencias directas del PSet 3 (Python 3.12). Versiones fijas.
+
+# Seguimiento de experimentos y registro de modelos
+mlflow==3.18.0
+
+# Modelado clásico, optimización y datos
+scikit-learn==1.9.1
+lightgbm==4.7.0
+optuna==5.1.0
+pandas==3.1.1
+numpy==2.5.5
+scipy==1.18.1
+pyarrow==26.0.1
+
+# Modelo fundacional de series de tiempo (Amazon Chronos; arrastra torch)
+chronos-forecasting==2.3.2
+
+# Conexión a Snowflake con autenticación por llave (key-pair)
+snowflake-connector-python[pandas]==5.2.0
+cryptography==50.0.2
+python-dotenv==1.2.4
+
+# Visualización
+matplotlib==3.11.2
+seaborn==0.13.2
+
+# Notebooks
+jupyterlab==4.6.6
+ipykernel==7.4.0
+nbconvert==7.17.2
