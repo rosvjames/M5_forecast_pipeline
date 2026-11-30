@@ -1,0 +1,43 @@
+# Servidor de MLflow del PSet 3. Independiente del docker-compose.yml de la raíz (Kestra).
+# Levantar: docker compose up -d   |   UI y API: http://localhost:5001
+services:
+  mlflow:
+    # La versión de la imagen debe coincidir exactamente con mlflow en requirements.txt.
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    container_name: pset3_mlflow
+    # Los directorios se crean al arrancar por si el volumen está vacío.
+    # Backend store: SQLite dentro del volumen (suficiente para un solo usuario; guarda
+    # corridas, parámetros, métricas y el Model Registry).
+    # Artifact store: --serve-artifacts hace que el servidor reciba y entregue los
+    # artefactos por HTTP (proxy), así el cliente no necesita acceso al sistema de archivos
+    # del contenedor; se guardan en /mlflow/artifacts, también dentro del volumen.
+    # --host 0.0.0.0 es necesario para que el puerto publicado sea alcanzable desde el host.
+    command:
+      - sh
+      - -c
+      - >
+        mkdir -p /mlflow/db /mlflow/artifacts &&
+        exec mlflow server
+        --host 0.0.0.0
+        --port 5000
+        --backend-store-uri sqlite:////mlflow/db/mlflow.db
+        --serve-artifacts
+        --artifacts-destination /mlflow/artifacts
+    # Puerto 5001 en el host porque en macOS el 5000 lo ocupa AirPlay Receiver.
+    ports:
+      - "5001:5000"
+    # Volumen con nombre: la base de datos y los artefactos sobreviven a reinicios y a
+    # "docker compose down". Solo "docker compose down -v" los borra.
+    volumes:
+      - mlflow_data:/mlflow
+    restart: unless-stopped
+    # La imagen no trae curl; se usa Python para consultar /health.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  mlflow_data:
