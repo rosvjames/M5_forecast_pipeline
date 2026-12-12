@@ -1,0 +1,76 @@
+# Cambios de decisiones entre PSets
+
+Grupo: Isabella Tulcán, Gabriel Ávalos, Keoma Quiroga, David Bucheli, James Soto
+
+El PSet 4 pide documentar qué cambió respecto de los PSets anteriores y por qué. Este documento resume cada
+cambio, la evidencia que lo motivó y dónde está el detalle. Los memos originales están en `docs/historial/`.
+
+## Resumen
+
+| Elemento | PSet 1 (propuesta) | PSet 2 (datos) | PSet 3 (modelos) | PSet 4 (producción) |
+|---|---|---|---|---|
+| Pregunta | Reducir faltantes y excedentes simulados | Stock de seguridad y punto de reorden para un servicio objetivo | Igual, para la semana siguiente | Igual; la API devuelve la decisión "pedir N unidades" |
+| Unidad y horizonte | SKU–tienda–día, 28 días | Igual (tablas diarias) | SKU–tienda, demanda acumulada de 7 días | Igual |
+| Métrica técnica | WAPE por serie; RMSSE | WRMSSE + WAPE pooled | WRMSSE | WRMSSE por lote |
+| Métrica de negocio | Reducción simulada de faltantes | Curva servicio vs. stock | Exceso de inventario en USD al 95 % de servicio | Igual, a igual servicio, lote por lote |
+| Línea base | Media móvil de 30 días | Cuatro líneas base | Regla de negocio `ventas_28d/4` + ingenua | La regla queda como respaldo en la API |
+| Alcance | Todas las series | Todas las series en la OBT | Muestra de 3.000 series de clase A | Las mismas 3.000 series, en 12 lotes semanales |
+| Orquestación | Ejecución local o programada | Kestra + dbt + Spark | Notebooks + MLflow | Kestra encadena puntuar, monitorear y reentrenar |
+| Monitoreo | WAPE/RMSSE por corte | Pruebas de dbt | — | Deriva, calidad, desempeño, sistema y alertas en Grafana |
+
+## PSet 1 → PSet 2
+
+Detalle completo en `docs/enfoque_proyecto.md`. Motivos, tomados del feedback de la defensa del PSet 1:
+
+1. **Ventas observadas no son demanda.** Se agregaron marcas de quiebre sospechado (`int_stockout_flags`) y se
+   declara que el servicio logrado es optimista.
+2. **La pregunta dependía de inventario, órdenes y costos inventados.** Se cambió a stock de seguridad y punto
+   de reorden para un servicio objetivo: ambos se miden con el error del pronóstico, que sí está en los datos.
+3. **Un solo baseline no demuestra nada.** Se compararon cuatro, incluido el año anterior (t−364), que pierde en
+   todos los niveles (sesgo −14 %).
+4. **El WAPE por serie premia pronosticar ceros** (1,000 contra 1,33–1,58 de los baselines, por el 91 % de
+   series intermitentes). Se reemplazó por WRMSSE y WAPE pooled.
+
+## PSet 2 → PSet 3
+
+Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
+
+- **Horizonte de 28 a 7 días.** El punto de reorden se calcula para un lead time de 7 días (el caso base del
+  PSet 2), así que basta pronosticar la demanda acumulada de la semana siguiente.
+- **De diario a semanal por serie.** Una fila por serie y origen semanal: 26 features de historia,
+  intermitencia, tendencia, precio y calendario.
+- **Muestra de 3.000 series de clase A.** La clase A concentra el ingreso y es donde el modelo puede aportar.
+  Entrenar ~59 M filas diarias en cinco candidatos con tuning no cabía en el plazo.
+- **Métrica de negocio:** exceso de inventario en USD cuando cada método fija su stock de seguridad para cubrir
+  el 95 % de las semanas (cuantiles calibrados fuera de muestra).
+- **Línea base de negocio:** `ventas_28d / 4`, la regla que usaría un planificador sin modelo.
+- **Ganador:** LightGBM (Poisson), registrado como `champion` en MLflow.
+
+## PSet 3 → PSet 4
+
+- **Modelo en producción reentrenado con corte d_1857** (versión 3 del registro, alias `champion`), con los
+  mismos hiperparámetros del ganador del PSet 3. El campeón del PSet 3 vio datos hasta d_1913. Si se usara,
+  los lotes simulados caerían dentro de su entrenamiento. Los 12 lotes (orígenes d_1858 a d_1935) quedan fuera.
+- **Producción simulada por lotes semanales.** El target de cada lote llega una semana después, como en un
+  negocio real.
+- **Deriva inducida a propósito desde el lote 6:** las ventas de FOODS suben 40 % y luego 5 % por semana. Se
+  probaron dos diseños antes:
+  - Una caída de nivel: los lags la corrigen solos y reentrenar no aporta.
+  - Un crecimiento de 8 % semanal: el PSI global nunca alerta.
+- **API de predicción con decisión de inventario.** Con `inventario_actual`, la API devuelve pronóstico, stock
+  de seguridad, punto de reorden y unidades a pedir. Si el modelo falla o se activa `MODO_RESPALDO`, responde
+  con la regla `ventas_28d/4`: la línea base del PSet 3 pasa a ser el plan de contingencia.
+- **Reentrenamiento con aprobación humana.** Kestra entrena un challenger y recomienda promoverlo solo si:
+  - Reduce el exceso a igual servicio en más de la desviación estándar de la CV del PSet 3.
+  - No empeora el WRMSSE.
+
+  La decisión final es una pausa que una persona aprueba o rechaza.
+- **Grafana en lugar de Streamlit.** Decisión del equipo; Grafana lee una copia en Postgres de las tablas de
+  monitoreo (Snowflake sigue siendo la fuente de verdad).
+- **Estructura del repositorio:** el PSet 2 y el PSet 3 se movieron a `proyecto_final/`, con un solo
+  `docker-compose.yml` (Kestra, Postgres, MLflow, API y Grafana).
+
+## Feedback del profesor
+
+- PSet 1: se incorporó por completo (sección "PSet 1 → PSet 2").
+- PSets 2 y 3: pendiente de revisar si hubo notas; si las hay, se agregan aquí con la acción tomada.
