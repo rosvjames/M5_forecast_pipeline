@@ -13,7 +13,7 @@ def _metricas(exceso, wrmsse):
 @pytest.mark.parametrize("champion, challenger, promover", [
     # Mejora el exceso en más de una desviación de la CV y no empeora el wrmsse: se promueve.
     (_metricas(50.0, 0.90), _metricas(49.0, 0.85), True),
-    # Mejora el exceso, pero menos que la desviación (0,188): es ruido entre pliegues, no se promueve.
+    # Mejora el exceso, pero menos que la desviación de la CV del PSet 3 (0,70 USD): es ruido entre pliegues, no se promueve.
     (_metricas(50.0, 0.90), _metricas(49.9, 0.85), False),
     # Mejora el exceso pero empeora el wrmsse: no se promueve.
     (_metricas(50.0, 0.90), _metricas(45.0, 0.95), False),
@@ -21,9 +21,9 @@ def _metricas(exceso, wrmsse):
     (_metricas(50.0, 0.90), _metricas(50.0, 0.90), False),
 ])
 def test_regla_de_promocion(champion, challenger, promover):
-    decision = reentrenar.regla_promocion(champion, challenger, desviacion_cv=0.188)
+    decision = reentrenar.regla_promocion(champion, challenger, desviacion_cv=0.70)
     assert decision["promover"] is promover
-    assert decision["umbral_usd"] == 0.188
+    assert decision["umbral_usd"] == 0.70
     assert "exceso a igual servicio" in decision["detalle"]
 
 
