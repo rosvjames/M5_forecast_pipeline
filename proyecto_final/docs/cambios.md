@@ -75,6 +75,15 @@ Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
   Spark falló porque no estaba levantado. Ahora el cron solo dispara hasta el 2026-10-03, la última semana
   (277); el backfill sigue funcionando. La transformación corrió dos veces porque quedaba una copia huérfana del
   flow en un tenant interno de Kestra, creada por error durante la construcción; se borró.
+- **Logs de Kestra sin falsos errores.** Kestra marca como ERROR todo lo que una tarea escribe en la salida de
+  error, así que las advertencias de Snowflake y de NumPy aparecían en rojo aunque la tarea terminara bien. Ahora
+  se silencian en el código y las tareas Python declaran `pythonVersion: "3.12"`, la de la imagen; sin eso, Kestra
+  avisaba en cada tarea que no podía deducirla. Las ejecuciones de la simulación conservan esas líneas; desde el
+  12-dic, el log de `monitoreo` solo muestra la alerta.
+- **Ejecución de `monitoreo` del lote 8 marcada como FAILED.** El reentrenamiento que lanzó terminó bien: la v5 se
+  aprobó y quedó como champion. Lo que falló fue el flujo padre, que no pudo leer la salida `estado` del hijo,
+  porque `reentrenamiento` se reinició dos veces durante la construcción (la v4 es el intento fallido). En los
+  lotes 10 y 12 el ciclo terminó en verde, sin reinicios. La ejecución no se editó: queda como evidencia.
 - **Frontend de reposición** (`frontend/`, http://localhost:3001). Muestra el pedido semanal de cada tienda y
   explica cada producto (venta esperada + colchón − inventario), con recálculo contra la API. Lo pide el uso real
   del modelo: el encargado no lee Swagger ni Grafana. Para leer el pedido se agregaron las rutas `GET /pedidos` y
