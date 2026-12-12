@@ -75,6 +75,12 @@ Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
   Spark falló porque no estaba levantado. Ahora el cron solo dispara hasta el 2026-10-03, la última semana
   (277); el backfill sigue funcionando. La transformación corrió dos veces porque quedaba una copia huérfana del
   flow en un tenant interno de Kestra, creada por error durante la construcción; se borró.
+- **Repetición en vivo del lote 8 para el video (12-dic).** Para grabar el ciclo completo se dejó la v3 como champion
+  fuera de cámara, se lanzó `reentrenamiento` con `lote_actual=8` y se aprobó en Kestra: el challenger quedó como
+  v8, con el mismo resultado que la v5 original (+1,845 USD; WRMSSE 0,9118 frente a 0,9659). Después se hizo el
+  rollback a la v6 en cámara (3,1 s), se borraron de REENTRENAMIENTOS las dos filas de la repetición y `challenger`
+  volvió a la v7. La v8 queda en el registro con la etiqueta `nota` que lo explica; no es parte de la simulación.
+  La semana 277 también se recargó en cámara: la carga la reemplaza y la OBT quedó con las mismas 59.181.090 filas.
 - **Revisión del tuning del PSet 3 frente a los lotes.** Los cortes 4 y 5 de la CV del PSet 3 usaban los orígenes
   de los lotes 1 a 8. Se repitió la búsqueda con la CV antes de d_1858 (experimento `m5-forecast-tuning-limpio`):
   los hiperparámetros de la v3 empatan con el ganador limpio (WRMSSE 0,8073 frente a 0,8065, con una variación entre
