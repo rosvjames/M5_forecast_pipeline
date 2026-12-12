@@ -20,7 +20,8 @@ TABLAS = [
     ("MONITOREO", "monitoreo.csv", "lote, tipo, metrica, segmento, feature"),
     ("DESEMPENO", "desempeno.csv", "lote, segmento, predictor"),
     ("ALERTAS", "alertas.csv", "lote, severidad, alerta_id, segmento, feature"),
-    ("REENTRENAMIENTOS", "reentrenamientos.csv", "ts"),
+    # Bitácora de cada reentrenamiento en Snowflake: disparo, comparación y decisión humana.
+    ("REENTRENAMIENTOS", "decisiones_reentrenamiento.csv", "ts"),
 ]
 
 
@@ -35,20 +36,23 @@ def exportar_tabla(tabla: str, archivo: str, orden: str) -> int:
     return len(df)
 
 
-def exportar_corridas() -> int:
+def exportar_corridas() -> tuple[int, int]:
+    """corridas.csv: todas las corridas del experimento (PSet 3 y PSet 4). reentrenamientos.csv: solo las de
+    fase = reentrenamiento, como pide el enunciado."""
     mlflow.set_tracking_uri(os.environ["MLFLOW_TRACKING_URI"])
-    corridas = mlflow.search_runs(experiment_names=[config.EXPERIMENTO], max_results=50000)
-    # Todas las corridas del experimento: las del PSet 3 (baseline, candidatos, tuning, final) y las del PSet 4
-    # (fase = produccion y fase = reentrenamiento).
-    corridas.sort_values("start_time").to_csv(DESTINO / "corridas.csv", index=False)
-    return len(corridas)
+    corridas = mlflow.search_runs(experiment_names=[config.EXPERIMENTO], max_results=50000).sort_values("start_time")
+    corridas.to_csv(DESTINO / "corridas.csv", index=False)
+    reentrenos = corridas[corridas["tags.fase"] == "reentrenamiento"].dropna(axis=1, how="all")
+    reentrenos.to_csv(DESTINO / "reentrenamientos.csv", index=False)
+    return len(corridas), len(reentrenos)
 
 
 def main() -> None:
     DESTINO.mkdir(parents=True, exist_ok=True)
     for tabla, archivo, orden in TABLAS:
         print(f"{archivo}: {exportar_tabla(tabla, archivo, orden)} filas")
-    print(f"corridas.csv: {exportar_corridas()} filas")
+    n_corridas, n_reentrenos = exportar_corridas()
+    print(f"corridas.csv: {n_corridas} filas; reentrenamientos.csv: {n_reentrenos} filas")
 
 
 if __name__ == "__main__":

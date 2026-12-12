@@ -214,7 +214,8 @@ la versión nueva.
 | `monitoreo.csv` | Métricas de cada lote |
 | `desempeno.csv` | Desempeño de cada lote |
 | `alertas.csv` | Alertas disparadas |
-| `reentrenamientos.csv` | Reentrenamientos y su decisión |
+| `reentrenamientos.csv` | Corridas de MLflow con `fase = reentrenamiento` |
+| `decisiones_reentrenamiento.csv` | Bitácora de cada reentrenamiento: disparo, comparación, regla y decisión humana |
 
 Cada predicción se rastrea así:
 
