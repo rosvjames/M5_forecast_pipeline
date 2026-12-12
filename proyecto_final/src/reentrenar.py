@@ -181,8 +181,10 @@ def cmd_produccion(_args) -> dict:
 
 
 def evaluar(modelo_uri: str, lote: pd.DataFrame, cuantiles: dict) -> dict:
+    """Métricas de un modelo en un lote etiquetado. `cuantiles` es el cuantiles.json de la versión: se usan los
+    del modelo (por departamento), con los que la API fija el stock de seguridad."""
     m = mlflow.sklearn.load_model(modelo_uri)
-    return validacion.metricas_lote(lote, m.predict(lote[FEATURES]), cuantiles)
+    return validacion.metricas_lote(lote, m.predict(lote[FEATURES]), cuantiles["modelo"])
 
 
 def regla_promocion(m_champion: dict, m_challenger: dict, desviacion_cv: float) -> dict:
