@@ -210,3 +210,25 @@ def resumir(resumen_por_corte: pd.DataFrame) -> dict:
         out[f"brecha_{n}"] = out[f"cv_{n}_media"] - out[f"train_{n}"]
     out["segundos_ajuste_media"] = float(r["segundos_ajuste"].mean())
     return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Métricas por lote (PSet 4): una fila por serie, columnas y, escala, peso, precio, dept_id
+# ---------------------------------------------------------------------------------------------
+def metricas_lote(lote: pd.DataFrame, pred, cuantiles: dict) -> dict:
+    """Métrica técnica y de negocio de un lote con target.
+
+    - wrmsse, wape, sesgo, mae: como en el PSet 3 (escala y peso calculados antes del origen).
+    - exceso_usd, faltante_usd, servicio: con el punto de reorden del servicio en producción, es decir, con los
+      cuantiles fijos del modelo (calibrados antes del corte), como se habría pedido de verdad.
+    - exceso_igual_servicio_usd: exceso si el cuantil se recalibra en el propio lote para llegar justo al 95 %.
+      No es operable (usa el target), pero compara modelos a igual servicio: es la que usa la regla de promoción.
+    """
+    pred = np.asarray(pred, float)
+    serie = lote["item_id"] + "|" + lote["store_id"]
+    fijo = inventario(lote["y"], pred, lote["escala"], lote["precio"], lote["dept_id"], cuantiles=cuantiles)
+    igual = inventario(lote["y"], pred, lote["escala"], lote["precio"], lote["dept_id"])
+    return {"wrmsse": wrmsse(lote["y"], pred, lote["escala"], lote["peso"], serie),
+            "wape": wape(lote["y"], pred), "sesgo": sesgo(lote["y"], pred), "mae": mae(lote["y"], pred),
+            "exceso_usd": fijo["exceso_usd"], "faltante_usd": fijo["faltante_usd"], "servicio": fijo["servicio"],
+            "exceso_igual_servicio_usd": igual["exceso_usd"]}

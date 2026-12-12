@@ -72,3 +72,23 @@ EXPERIMENTO = os.environ.get("M5_EXPERIMENTO", EXPERIMENTO)
 # ---------- Ajuste de hiperparámetros ----------
 # 30 configuraciones por modelo es el valor oficial (mínimo del enunciado); la variable solo sirve para ensayos rápidos.
 N_CONFIG_TUNING = int(os.environ.get("M5_N_CONFIG", 30))
+
+# ---------- Producción simulada (PSet 4) ----------
+# M5 termina en d_1941 y la prueba del PSet 3 solo tiene 4 orígenes; el enunciado pide al menos 8 lotes.
+# El modelo de producción usa los hiperparámetros del champion y se entrena con objetivos que terminan
+# a más tardar en d_1857; los 12 orígenes semanales siguientes (d_1858 … d_1935) son los lotes.
+CORTE_PRODUCCION = 1857  # último día que ve el entrenamiento del modelo de producción
+N_LOTES = 12
+ORIGENES_LOTES = [CORTE_PRODUCCION + 1 + 7 * i for i in range(N_LOTES)]  # lote k (1..12) → origen
+# El target de un lote llega un horizonte (7 días) después de su predicción: con lotes semanales,
+# al procesar el lote k ya se conoce el target del lote k − 1, nunca el del lote k.
+RETRASO_TARGET_LOTES = 1
+
+# Deriva inducida (documentada en docs/cambios.md y en el documento técnico): crecimiento sostenido de la
+# demanda de FOODS desde la semana anterior al lote 6, así el lote 6 es el primero que la ve en sus features.
+LOTE_DERIVA = 6
+CRECIMIENTO_SEMANAL_DERIVA = 0.08  # +8 % por semana, compuesto
+CATEGORIA_DERIVA = "FOODS"
+
+# Snowflake: esquema de las tablas de producción (lotes, targets, PREDICCIONES, MONITOREO, ALERTAS...).
+ESQUEMA_PRODUCCION = os.environ.get("SNOWFLAKE_ESQUEMA_PRODUCCION", "PRODUCCION")

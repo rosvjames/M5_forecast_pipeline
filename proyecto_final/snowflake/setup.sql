@@ -60,3 +60,10 @@ GRANT USAGE, CREATE TABLE, CREATE STAGE ON SCHEMA M5.OBT TO ROLE M5_PIPELINE;
 -- Generar el par de llaves fuera del repo (ver README) y ejecutar:
 -- USE ROLE USERADMIN;
 -- ALTER USER M5_PIPELINE_USER SET RSA_PUBLIC_KEY = '<contenido de rsa_key.pub sin BEGIN/END>';
+
+-- ============================================================
+-- 5. Producción simulada (PSet 4): lotes, PREDICCIONES, MONITOREO, ALERTAS, REENTRENAMIENTOS
+-- ============================================================
+USE ROLE SYSADMIN;
+CREATE SCHEMA IF NOT EXISTS M5.PRODUCCION;
+GRANT USAGE, CREATE TABLE, CREATE VIEW, CREATE STAGE ON SCHEMA M5.PRODUCCION TO ROLE M5_PIPELINE;

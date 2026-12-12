@@ -37,8 +37,12 @@ class RecorteNoNegativo(RegressorMixin, BaseEstimator):
     def __init__(self, regresor):
         self.regresor = regresor
 
-    def fit(self, X, y):
-        self.regresor_ = clone(self.regresor).fit(X, y)
+    def fit(self, X, y, sample_weight=None):
+        # sample_weight es opcional: lo usa el reentrenamiento (PSet 4) para dar más peso a los lotes recientes.
+        if sample_weight is None:
+            self.regresor_ = clone(self.regresor).fit(X, y)
+        else:
+            self.regresor_ = clone(self.regresor).fit(X, y, sample_weight=sample_weight)
         return self
 
     def predict(self, X):
