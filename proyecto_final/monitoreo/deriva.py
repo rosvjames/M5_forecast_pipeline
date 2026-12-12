@@ -50,7 +50,10 @@ def psi(ref, actual, n_intervalos: int = N_INTERVALOS) -> float:
     def proporciones(x):
         c = pd.cut(x.dropna(), cortes, include_lowest=True).value_counts(sort=False).to_numpy(float)
         c = np.append(c, x.isna().sum())
-        return np.clip(c / c.sum(), PISO, None)
+        # Una muestra vacía (sin filas en el segmento) da 0/0 = NaN y el PSI queda NaN, como antes; solo se calla
+        # el RuntimeWarning, que Kestra mostraba como ERROR.
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.clip(c / c.sum(), PISO, None)
 
     p, q = proporciones(ref), proporciones(actual)
     return float(np.sum((q - p) * np.log(q / p)))

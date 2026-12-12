@@ -53,9 +53,15 @@ ARCHIVO_PERFIL = "obt_perfil.json"  # perfil de la tabla completa (solo existe s
 # ---------------------------------------------------------------------------------------------
 def conectar():
     """Abre la conexión a Snowflake con key-pair, según las variables de proyecto_final/.env."""
+    import warnings
+
     import snowflake.connector
     from cryptography.hazmat.primitives import serialization
     from dotenv import load_dotenv
+
+    # El conector avisa en cada conexión de un cambio futuro de un parámetro que no usamos. En Kestra todo lo que
+    # sale por stderr se muestra como ERROR, así que este aviso llenaba el log de líneas rojas sin ser un error.
+    warnings.filterwarnings("ignore", category=FutureWarning, module=r"snowflake\.connector")
 
     load_dotenv(config.RAIZ / ".env")
     variables = ["SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER", "SNOWFLAKE_ROLE", "SNOWFLAKE_WAREHOUSE",
