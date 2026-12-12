@@ -179,7 +179,7 @@ def costo_usd(tokens_entrada: int, tokens_salida: int) -> float:
 # Llamada a la API
 # ---------------------------------------------------------------------------------------------
 def _cliente():
-    """Cliente de Anthropic con la llave de pset_3/.env. El SDK ya reintenta 429, 5xx y errores de red."""
+    """Cliente de Anthropic con la llave de proyecto_final/.env. El SDK ya reintenta 429, 5xx y errores de red."""
     import anthropic
     from dotenv import load_dotenv
 

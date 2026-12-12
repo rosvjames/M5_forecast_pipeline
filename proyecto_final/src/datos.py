@@ -52,7 +52,7 @@ ARCHIVO_PERFIL = "obt_perfil.json"  # perfil de la tabla completa (solo existe s
 # Snowflake
 # ---------------------------------------------------------------------------------------------
 def conectar():
-    """Abre la conexión a Snowflake con key-pair, según las variables de pset_3/.env."""
+    """Abre la conexión a Snowflake con key-pair, según las variables de proyecto_final/.env."""
     import snowflake.connector
     from cryptography.hazmat.primitives import serialization
     from dotenv import load_dotenv
@@ -62,7 +62,7 @@ def conectar():
                  "SNOWFLAKE_DATABASE", "SNOWFLAKE_PRIVATE_KEY_PATH"]
     faltan = [v for v in variables if not os.environ.get(v)]
     if faltan:
-        raise RuntimeError(f"Faltan variables en pset_3/.env: {', '.join(faltan)}")
+        raise RuntimeError(f"Faltan variables en proyecto_final/.env: {', '.join(faltan)}")
 
     ruta = Path(os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"]).expanduser()
     if not ruta.is_absolute():

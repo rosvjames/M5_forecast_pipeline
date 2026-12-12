@@ -24,7 +24,7 @@ from src.validacion import resumir
 
 
 def configurar(experimento: str = config.EXPERIMENTO) -> None:
-    """Lee pset_3/.env, fija el servidor de MLflow y el experimento."""
+    """Lee proyecto_final/.env, fija el servidor de MLflow y el experimento."""
     load_dotenv(config.RAIZ / ".env")
     mlflow.set_tracking_uri(os.environ["MLFLOW_TRACKING_URI"])
     mlflow.set_experiment(experimento)

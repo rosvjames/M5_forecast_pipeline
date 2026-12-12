@@ -25,10 +25,10 @@ __pycache__/
 # Notas de trabajo locales
 docs/roadmap_pset2.md
 
-# PSet 3
-!pset_3/docs/corridas.csv
-!pset_3/docs/validacion_esquemas.csv
-pset_3/data/
+# Proyecto final (PSets 3 y 4)
+!proyecto_final/docs/corridas.csv
+!proyecto_final/docs/validacion_esquemas.csv
+proyecto_final/data/
 mlruns/
 .ipynb_checkpoints/
 mlflow.db
