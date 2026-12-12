@@ -112,19 +112,24 @@ tasks:
             - /var/run/docker.sock:/var/run/docker.sock
         commands:
           - |
-            MASTER=$(docker ps -q -f label=com.docker.compose.service=spark-master | head -n 1)
+            # Filtra también por proyecto: en la máquina pueden quedar contenedores de Spark de otro proyecto compose.
+            MASTER=$(docker ps -q -f label=com.docker.compose.project=m5 -f label=com.docker.compose.service=spark-master | head -n 1)
             if [ -z "$MASTER" ]; then echo "No hay un contenedor spark-master corriendo"; exit 1; fi
             # Sin worker registrado, spark-submit se queda esperando recursos hasta el timeout (pasa cuando el
             # equipo entra en reposo y el worker pierde la conexión). Se reinicia el worker y se vuelve a revisar.
             alive() { docker exec "$MASTER" curl -s http://localhost:8080/json/ | grep -o '"aliveworkers" *: *[0-9]*' | grep -o '[0-9]*$'; }
             if [ "$(alive)" = "0" ]; then
               echo "El master no tiene workers: se reinicia spark-worker"
-              docker restart $(docker ps -aq -f label=com.docker.compose.service=spark-worker) && sleep 20
+              docker restart $(docker ps -aq -f label=com.docker.compose.project=m5 -f label=com.docker.compose.service=spark-worker) && sleep 20
               if [ "$(alive)" = "0" ]; then echo "El worker no se registró en el master"; exit 1; fi
             fi
+            # Spark escribe su log por stderr y Kestra muestra stderr como ERROR: ~1.200 líneas rojas en una
+            # corrida exitosa. Se baja el nivel a WARN y stderr se manda a stdout; si el job falla, el código de
+            # salida de spark-submit sigue haciendo fallar la tarea.
             docker exec "$MASTER" /opt/spark/bin/spark-submit \
               --master spark://spark-master:7077 --driver-memory 2g --executor-memory 3g \
-              /opt/spark-apps/build_obt.py
+              --conf spark.log.level=WARN \
+              /opt/spark-apps/build_obt.py 2>&1
         timeout: PT45M
         # Retry seguro: la escritura es overwrite con tabla de staging; un intento fallido no deja la OBT a medias.
         retry:

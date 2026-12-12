@@ -70,6 +70,11 @@ Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
   disparó en el lote 10 con los lotes 8 (v3) y 9 (v5). Ahora solo cuentan los lotes posteriores a la última
   decisión. Con la regla corregida habría saltado en el lote 11 (lotes 9 y 10, ambos del v5, sobre el umbral).
   La simulación registrada se corrió con la regla anterior y no se repitió.
+- **Tope al reloj simulado de la ingesta.** El 12-dic el cron semanal de `load_sales_week` lanzó una carga fuera
+  de rango (semana 287) que no cargó nada, pero terminó en SUCCESS y disparó `transform`: dbt corrió completo y
+  Spark falló porque no estaba levantado. Ahora el cron solo dispara hasta el 2026-10-03, la última semana
+  (277); el backfill sigue funcionando. La transformación corrió dos veces porque quedaba una copia huérfana del
+  flow en un tenant interno de Kestra, creada por error durante la construcción; se borró.
 - **Grafana en lugar de Streamlit.** Decisión del equipo; Grafana lee una copia en Postgres de las tablas de
   monitoreo (Snowflake sigue siendo la fuente de verdad).
 - **Estructura del repositorio:** el PSet 2 y el PSet 3 se movieron a `proyecto_final/`, con un solo

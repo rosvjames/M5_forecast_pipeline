@@ -174,3 +174,9 @@ triggers:
     cron: "0 6 * * 6"
     timezone: UTC
     recoverMissedSchedules: ALL
+    # El reloj simulado termina en la semana 277 (sábado 2026-10-03). Sin este tope, cada sábado posterior lanzaba
+    # una carga vacía (fuera de rango) que igual terminaba en SUCCESS y disparaba transform: dbt y Spark sin datos
+    # nuevos. La condición usa la fecha del tick, así que el backfill de semanas anteriores sigue funcionando.
+    conditions:
+      - type: io.kestra.plugin.core.condition.DateTimeBetween
+        before: "2026-10-04T00:00:00Z"
