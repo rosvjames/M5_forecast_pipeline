@@ -237,6 +237,9 @@ def cmd_challenger(args) -> dict:
               "run_id_challenger": res["run_id"], "champion": m_ch, "challenger": m_cl, **decision}
     _registrar_reentrenamiento(salida, estado="pendiente", aprobado=None, motivo_decision="esperando aprobación")
     print(json.dumps(salida, default=float))
+    from src.produccion import salida_kestra
+    salida_kestra(version_challenger=res["version"], version_champion=int(champion.version),
+                  recomienda_promover=decision["promover"], detalle=decision["detalle"], lote_evaluacion=lote_eval)
     return salida
 
 
@@ -271,6 +274,8 @@ def cmd_decidir(args) -> dict:
     salida = {"estado": estado, "champion_anterior": int(anterior.version),
               "champion_actual": int(version_por_alias(cliente, "champion").version)}
     print(json.dumps(salida))
+    from src.produccion import salida_kestra
+    salida_kestra(**salida)
     return salida
 
 

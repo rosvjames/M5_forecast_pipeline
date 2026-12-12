@@ -30,6 +30,12 @@ seaborn==0.13.2
 # Pruebas
 pytest==9.2.0
 
+# API de predicción (PSet 4): las pruebas la ejercitan con TestClient (la imagen usa api/requirements.txt)
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.14.4
+httpx==0.29.0
+
 # Notebooks
 jupyterlab==4.6.6
 ipykernel==7.4.0

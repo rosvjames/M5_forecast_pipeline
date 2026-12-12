@@ -42,6 +42,15 @@ services:
       ENV_SNOWFLAKE_ROLE: ${SNOWFLAKE_ROLE}
       ENV_SNOWFLAKE_WAREHOUSE: ${SNOWFLAKE_WAREHOUSE}
       ENV_SNOWFLAKE_DATABASE: ${SNOWFLAKE_DATABASE}
+      # Flujos del PSet 4 (produccion_lotes, monitoreo, reentrenamiento): sus tareas Python corren en la imagen
+      # m5-tareas, con el repo montado desde RUTA_REPO y la llave desde SNOWFLAKE_PRIVATE_KEY_PATH (rutas del host).
+      ENV_SNOWFLAKE_PRIVATE_KEY_PATH: ${SNOWFLAKE_PRIVATE_KEY_PATH}
+      ENV_SNOWFLAKE_ESQUEMA_PRODUCCION: ${SNOWFLAKE_ESQUEMA_PRODUCCION:-PRODUCCION}
+      ENV_RUTA_REPO: ${RUTA_REPO}
+      ENV_API_TOKEN: ${API_TOKEN:-}
+      ENV_POSTGRES_USER: ${POSTGRES_USER}
+      ENV_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      ENV_POSTGRES_DB: ${POSTGRES_DB}
       KESTRA_CONFIGURATION: |
         datasources:
           postgres:
@@ -163,6 +172,68 @@ services:
       retries: 5
       start_period: 30s
 
+  api:
+    # API de predicción (FastAPI). Sirve el alias champion del Model Registry y revisa cada INTERVALO_RECARGA_S
+    # segundos si cambió: promover una versión no exige reconstruir la imagen.
+    # La imagen se publica en GitHub Container Registry desde CI/CD (.github/workflows/cd.yml).
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: ghcr.io/rosvjames/m5-forecast-api:${API_TAG:-local}
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MODELO_URI=models:/m5-forecast-modelo@champion
+      - INTERVALO_RECARGA_S=30
+      - API_TOKEN=${API_TOKEN:-}
+      - MODO_RESPALDO=${MODO_RESPALDO:-0}
+      - RUTA_REGISTRO=/datos/registro.sqlite
+    ports:
+      - "8000:8000"
+    volumes:
+      - api_datos:/datos   # registro SQLite de predicciones y solicitudes
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/salud"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  tareas:
+    # Imagen de las tareas Python que lanza Kestra (puntuar lotes, monitoreo, reentrenamiento). Este servicio
+    # solo existe para que "docker compose up" la construya: imprime un mensaje y termina. Kestra la usa con
+    # pullPolicy NEVER y monta el repo en /repo, así un cambio de código no exige reconstruirla.
+    build: ./kestra/imagen_tareas
+    image: m5-tareas:local
+    command: ["python", "-c", "print('imagen m5-tareas lista')"]
+    restart: "no"
+
+  grafana:
+    # Tablero lote por lote. Lee la base "tablero" de Postgres, que monitoreo/tablero.py llena con una copia de
+    # MONITOREO, DESEMPENO, ALERTAS y REENTRENAMIENTOS (Snowflake es la fuente de verdad).
+    # Datasource y tablero vienen como código en grafana/ (provisioning): no hay que configurar nada a mano.
+    image: grafana/grafana:12.3.1
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/monitoreo.json
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   dbt:
     image: ghcr.io/dbt-labs/dbt-snowflake:1.9.0
     platform: linux/amd64 
@@ -178,3 +249,5 @@ volumes:
   postgres_data:
   kestra_data:
   mlflow_data:
+  api_datos:
+  grafana_data:

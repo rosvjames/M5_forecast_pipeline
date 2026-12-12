@@ -1,0 +1,16 @@
+# Dependencias de la imagen de la API de predicción (Python 3.12). Versiones fijas.
+# Las de ciencia de datos coinciden con ../requirements.txt: el modelo se guardó con ellas
+# y cargarlo con otras versiones puede fallar o cambiar las predicciones.
+
+# Carga del modelo y consulta del registro (versión liviana: sin servidor, interfaz web ni opciones de nube)
+mlflow-skinny==3.18.0
+
+scikit-learn==1.9.1
+lightgbm==4.7.0
+pandas==3.1.1
+numpy==2.5.5
+
+# Servicio web
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.14.4

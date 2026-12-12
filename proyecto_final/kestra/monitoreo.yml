@@ -1,0 +1,116 @@
+id: monitoreo
+namespace: m5.produccion
+description: >-
+  Monitoreo después de cada lote (lo llama produccion_lotes). Calcula métricas de sistema, de modelo y de datos,
+  la deriva (PSI con KS/chi-cuadrado de respaldo) y el desempeño del lote cuyo target acaba de llegar; guarda
+  MONITOREO, DESEMPENO y ALERTAS en Snowflake y deja las alertas en el log de Kestra. Si se cumple un disparador
+  de reentrenamiento (desempeño sostenido o calendario), lanza reentrenamiento y espera su decisión.
+
+inputs:
+  - id: lote
+    type: INT
+  - id: inicio
+    type: STRING
+    required: false
+  - id: fin
+    type: STRING
+    required: false
+  - id: solo_desempeno
+    type: BOOLEAN
+    defaults: false
+
+pluginDefaults:
+  - type: io.kestra.plugin.scripts.python.Commands
+    values:
+      containerImage: m5-tareas:local
+      taskRunner:
+        type: io.kestra.plugin.scripts.runner.docker.Docker
+        pullPolicy: NEVER
+        networkMode: m5_default
+        volumes:
+          - "{{ envs.ruta_repo }}:/repo:ro"
+          - "{{ envs.snowflake_private_key_path }}:/secrets/rsa_key.p8:ro"
+      env:
+        SNOWFLAKE_ACCOUNT: "{{ envs.snowflake_account }}"
+        SNOWFLAKE_USER: "{{ envs.snowflake_user }}"
+        SNOWFLAKE_ROLE: "{{ envs.snowflake_role }}"
+        SNOWFLAKE_WAREHOUSE: "{{ envs.snowflake_warehouse }}"
+        SNOWFLAKE_DATABASE: "{{ envs.snowflake_database }}"
+        SNOWFLAKE_PRIVATE_KEY_PATH: /secrets/rsa_key.p8
+        SNOWFLAKE_ESQUEMA_PRODUCCION: "{{ envs.snowflake_esquema_produccion }}"
+        MLFLOW_TRACKING_URI: http://mlflow:5000
+        URL_API: http://api:8000
+        API_TOKEN: "{{ envs.api_token }}"
+
+tasks:
+  - id: calcular
+    type: io.kestra.plugin.scripts.python.Commands
+    commands:
+      - >-
+        cd /repo/proyecto_final && python -m monitoreo.alertas --lote {{ inputs.lote }}
+        {% if inputs.solo_desempeno %}--solo-desempeno{% else %}--inicio "{{ inputs.inicio }}" --fin "{{ inputs.fin }}"{% endif %}
+
+  - id: tablero
+    type: io.kestra.plugin.scripts.python.Commands
+    description: Copia MONITOREO, DESEMPENO, ALERTAS y REENTRENAMIENTOS a Postgres para Grafana.
+    env:
+      POSTGRES_USER: "{{ envs.postgres_user }}"
+      POSTGRES_PASSWORD: "{{ envs.postgres_password }}"
+      POSTGRES_DB: "{{ envs.postgres_db }}"
+      SNOWFLAKE_ACCOUNT: "{{ envs.snowflake_account }}"
+      SNOWFLAKE_USER: "{{ envs.snowflake_user }}"
+      SNOWFLAKE_ROLE: "{{ envs.snowflake_role }}"
+      SNOWFLAKE_WAREHOUSE: "{{ envs.snowflake_warehouse }}"
+      SNOWFLAKE_DATABASE: "{{ envs.snowflake_database }}"
+      SNOWFLAKE_PRIVATE_KEY_PATH: /secrets/rsa_key.p8
+      SNOWFLAKE_ESQUEMA_PRODUCCION: "{{ envs.snowflake_esquema_produccion }}"
+    commands:
+      - cd /repo/proyecto_final && python -m monitoreo.tablero
+
+  - id: avisar
+    type: io.kestra.plugin.core.flow.If
+    condition: "{{ outputs.calcular.vars.alertas_altas > 0 }}"
+    then:
+      - id: log_alertas
+        type: io.kestra.plugin.core.log.Log
+        level: WARN
+        message: >-
+          Lote {{ inputs.lote }}: {{ outputs.calcular.vars.alertas_altas }} alertas de severidad alta
+          ({{ outputs.calcular.vars.alertas }} en total). Detalle en la tabla ALERTAS y en el log de la tarea calcular.
+
+  - id: disparador
+    type: io.kestra.plugin.core.flow.If
+    condition: "{{ outputs.calcular.vars.reentrenar }}"
+    then:
+      - id: reentrenar
+        type: io.kestra.plugin.core.flow.Subflow
+        namespace: m5.produccion
+        flowId: reentrenamiento
+        wait: true
+        transmitFailed: true
+        inputs:
+          lote_actual: "{{ inputs.lote }}"
+          motivo: "{{ outputs.calcular.vars.motivo }}"
+      - id: tablero_tras_decision
+        type: io.kestra.plugin.scripts.python.Commands
+        env:
+          POSTGRES_USER: "{{ envs.postgres_user }}"
+          POSTGRES_PASSWORD: "{{ envs.postgres_password }}"
+          POSTGRES_DB: "{{ envs.postgres_db }}"
+          SNOWFLAKE_ACCOUNT: "{{ envs.snowflake_account }}"
+          SNOWFLAKE_USER: "{{ envs.snowflake_user }}"
+          SNOWFLAKE_ROLE: "{{ envs.snowflake_role }}"
+          SNOWFLAKE_WAREHOUSE: "{{ envs.snowflake_warehouse }}"
+          SNOWFLAKE_DATABASE: "{{ envs.snowflake_database }}"
+          SNOWFLAKE_PRIVATE_KEY_PATH: /secrets/rsa_key.p8
+          SNOWFLAKE_ESQUEMA_PRODUCCION: "{{ envs.snowflake_esquema_produccion }}"
+        commands:
+          - cd /repo/proyecto_final && python -m monitoreo.tablero
+
+outputs:
+  - id: reentrenar
+    type: BOOLEAN
+    value: "{{ outputs.calcular.vars.reentrenar }}"
+  - id: alertas
+    type: INT
+    value: "{{ outputs.calcular.vars.alertas }}"

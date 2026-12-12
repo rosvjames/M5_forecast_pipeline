@@ -32,3 +32,6 @@ proyecto_final/data/
 mlruns/
 .ipynb_checkpoints/
 mlflow.db
+
+# Fixtures de las pruebas de la API (modelo exportado y muestra fija): sí se versionan
+!proyecto_final/tests/fixtures/*.parquet
