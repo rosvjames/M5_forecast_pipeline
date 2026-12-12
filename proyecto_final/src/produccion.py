@@ -183,11 +183,31 @@ def cmd_cargar(_args) -> None:
     salida_kestra(predicciones=n_pred, solicitudes=n_sol)
 
 
+def _ultimo_seq(ruta: str) -> int:
+    """Última secuencia que tiene hoy el registro de la API (recorre las páginas hasta la última)."""
+    desde = 0
+    while True:
+        r = requests.get(f"{URL_API}{ruta}", params={"desde_seq": desde, "limite": LIMITE_PAGINA},
+                         headers=_token(), timeout=60)
+        r.raise_for_status()
+        d = r.json()
+        if d["n"] < LIMITE_PAGINA:
+            return int(d["ultimo_seq"])
+        desde = int(d["ultimo_seq"])
+
+
 def cmd_reiniciar(_args) -> None:
     with almacen.conexion() as con:
         for t in TABLAS_SIMULACION:
             almacen.ejecutar(f"DROP TABLE IF EXISTS {t}", con=con)
     print("Tablas de la simulación borradas:", ", ".join(TABLAS_SIMULACION))
+    # El registro de la API conserva lo anterior (pruebas, corridas previas): la nueva simulación carga solo
+    # lo que se registre desde ahora.
+    marcas = pd.DataFrame([{"tabla": t, "ultimo_seq": _ultimo_seq(r), "ts": datetime.now(timezone.utc).replace(tzinfo=None)}
+                           for t, r in (("PREDICCIONES", "/registro/predicciones"),
+                                        ("SOLICITUDES", "/registro/solicitudes"))])
+    almacen.escribir(marcas, "CARGAS")
+    print("Marcas de carga:", marcas[["tabla", "ultimo_seq"]].to_dict("records"))
 
 
 def main(argv=None) -> None:
