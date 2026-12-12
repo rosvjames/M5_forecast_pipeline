@@ -84,10 +84,13 @@ ORIGENES_LOTES = [CORTE_PRODUCCION + 1 + 7 * i for i in range(N_LOTES)]  # lote 
 # al procesar el lote k ya se conoce el target del lote k − 1, nunca el del lote k.
 RETRASO_TARGET_LOTES = 1
 
-# Deriva inducida (documentada en docs/cambios.md y en el documento técnico): crecimiento sostenido de la
-# demanda de FOODS desde la semana anterior al lote 6, así el lote 6 es el primero que la ve en sus features.
+# Deriva inducida (documentada en docs/cambios.md y en el documento técnico): desde el origen del lote 6, la
+# demanda de FOODS salta un 40 % y luego crece 5 % por semana (p. ej., cierra un competidor cercano y la tienda
+# gana clientes que siguen llegando). Los lotes 1–5 quedan intactos; el lote 6 ve la deriva solo en su target
+# (entradas estables, desempeño cae) y desde el lote 7 también en sus entradas.
 LOTE_DERIVA = 6
-CRECIMIENTO_SEMANAL_DERIVA = 0.08  # +8 % por semana, compuesto
+SALTO_DERIVA = 1.40  # multiplicador de la primera semana
+CRECIMIENTO_SEMANAL_DERIVA = 0.05  # +5 % por semana desde la segunda, compuesto
 CATEGORIA_DERIVA = "FOODS"
 
 # Snowflake: esquema de las tablas de producción (lotes, targets, PREDICCIONES, MONITOREO, ALERTAS...).

@@ -8,12 +8,13 @@ Tablas que se publican (esquema config.ESQUEMA_PRODUCCION):
 - LOTES: features de cada lote, sin el target. Es lo que lee el flujo produccion_lotes.
 - TARGETS: el target de cada lote. El flujo solo lo usa cuando ya "llegó" (un lote después).
 
-Deriva inducida: desde el día ORIGENES_LOTES[LOTE_DERIVA − 1] − 7, las unidades diarias de FOODS crecen
-CRECIMIENTO_SEMANAL_DERIVA por semana, compuesto (semana 1: ×1,08; semana 2: ×1,17; …). Las unidades extra se
-sortean con Poisson para que sigan siendo enteras; el precio no cambia y el ingreso se recalcula. Como las
-features se reconstruyen desde la tabla diaria alterada, la deriva llega a las entradas (ventas recientes,
-tendencia, intermitencia) y al target de forma coherente: el lote LOTE_DERIVA es el primero cuyas entradas la
-reflejan, y la deriva persiste en los lotes siguientes (cambio de régimen, no un pico aislado).
+Deriva inducida: desde el día ORIGENES_LOTES[LOTE_DERIVA − 1] (origen del lote 6), las unidades diarias de
+FOODS se multiplican por SALTO_DERIVA · (1 + CRECIMIENTO_SEMANAL_DERIVA)^(semana − 1): semana 1 ×1,40, semana 2
+×1,47, semana 3 ×1,54… Las unidades extra se sortean con Poisson para que sigan siendo enteras; el precio no
+cambia y el ingreso se recalcula. Como las features se reconstruyen desde la tabla diaria alterada, la deriva
+llega a las entradas y al target de forma coherente: el lote 6 la ve solo en su target (sus entradas son de días
+anteriores al origen) y del lote 7 en adelante también en sus entradas. Persiste hasta el lote 12 (cambio de
+régimen, no un pico aislado). Los lotes 1–5 no se alteran.
 
 Uso: python -m src.simulacion
 """
@@ -31,17 +32,17 @@ FEATURES_SIN_LLAVE = [f for f in features.FEATURES if f not in COLUMNAS_LLAVE]
 
 
 def dia_inicio_deriva() -> int:
-    return config.ORIGENES_LOTES[config.LOTE_DERIVA - 1] - 7
+    return config.ORIGENES_LOTES[config.LOTE_DERIVA - 1]
 
 
 def inducir_deriva(diario: pd.DataFrame, semilla: int = config.SEMILLA) -> pd.DataFrame:
-    """Copia de la tabla diaria con el crecimiento sostenido de la categoría config.CATEGORIA_DERIVA."""
+    """Copia de la tabla diaria con el salto y el crecimiento sostenido de la categoría config.CATEGORIA_DERIVA."""
     rng = np.random.default_rng(semilla)
     alt = diario.copy()
     ini = dia_inicio_deriva()
     m = ((alt["cat_id"] == config.CATEGORIA_DERIVA) & (alt["d_num"] >= ini)).to_numpy()
     semanas = ((alt.loc[m, "d_num"].to_numpy() - ini) // 7 + 1).astype(float)
-    factor = (1 + config.CRECIMIENTO_SEMANAL_DERIVA) ** semanas
+    factor = config.SALTO_DERIVA * (1 + config.CRECIMIENTO_SEMANAL_DERIVA) ** (semanas - 1)
     u = alt.loc[m, "units"].to_numpy(float)
     alt.loc[m, "units"] = (u + rng.poisson(u * (factor - 1))).astype(alt["units"].dtype)
     alt.loc[m, "revenue"] = alt.loc[m, "units"].to_numpy(float) * alt.loc[m, "sell_price"].to_numpy(float)
