@@ -27,6 +27,7 @@ pluginDefaults:
   - type: io.kestra.plugin.scripts.python.Commands
     values:
       containerImage: m5-tareas:local
+      pythonVersion: "3.12"   # la de la imagen; sin esto Kestra avisa en cada tarea que no pudo deducirla
       taskRunner:
         type: io.kestra.plugin.scripts.runner.docker.Docker
         pullPolicy: NEVER
