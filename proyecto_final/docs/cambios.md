@@ -65,6 +65,11 @@ Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
   - No empeora el WRMSSE.
 
   La decisión final es una pausa que una persona aprueba o rechaza.
+- **Corrección del disparador después de la simulación.** El disparador contaba el lote en que se decidió el
+  reentrenamiento, que todavía había predicho el champion anterior. Por eso el segundo reentrenamiento se
+  disparó en el lote 10 con los lotes 8 (v3) y 9 (v5). Ahora solo cuentan los lotes posteriores a la última
+  decisión. Con la regla corregida habría saltado en el lote 11 (lotes 9 y 10, ambos del v5, sobre el umbral).
+  La simulación registrada se corrió con la regla anterior y no se repitió.
 - **Grafana en lugar de Streamlit.** Decisión del equipo; Grafana lee una copia en Postgres de las tablas de
   monitoreo (Snowflake sigue siendo la fuente de verdad).
 - **Estructura del repositorio:** el PSet 2 y el PSet 3 se movieron a `proyecto_final/`, con un solo

@@ -259,8 +259,10 @@ def decidir_reentrenamiento(k: int, historial: pd.DataFrame) -> tuple[bool, str]
         ultimo = int(previos["u"].iloc[0]) if pd.notna(previos["u"].iloc[0]) else 0
     except Exception:
         ultimo = 0
-    # Los lotes evaluados después del último reentrenamiento: sus predicciones no influyeron en esa decisión.
-    recientes = historial[historial["lote"] >= max(ultimo, 1)].sort_values("lote").tail(N_LOTES_DESEMPENO)
+    # Solo los lotes posteriores a la última decisión de reentrenamiento: el lote en que se decidió ya lo había
+    # predicho el champion anterior. Si se aprobó, cuentan solo los lotes del modelo nuevo; si se rechazó, hacen
+    # falta dos lotes nuevos para volver a disparar, en lugar de repetir la misma evidencia.
+    recientes = historial[historial["lote"] > ultimo].sort_values("lote").tail(N_LOTES_DESEMPENO)
     if len(recientes) == N_LOTES_DESEMPENO and (recientes["wrmsse"] > UMBRAL_WRMSSE).all() \
             and recientes["lote"].diff().dropna().eq(1).all():
         lotes = ", ".join(str(int(x)) for x in recientes["lote"])
