@@ -202,6 +202,19 @@ services:
       retries: 3
       start_period: 30s
 
+  frontend:
+    # Interfaz del encargado de reposición: pedido de la semana por tienda y detalle de cada producto.
+    # nginx sirve la app compilada y reenvía /api/ a la API (solo lectura del pedido, /salud y /predecir).
+    build:
+      context: frontend
+    image: m5-frontend:local
+    ports:
+      - "3001:80"        # http://localhost:3001 (Kestra ya usa el 8080)
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
   tareas:
     # Imagen de las tareas Python que lanza Kestra (puntuar lotes, monitoreo, reentrenamiento). Este servicio
     # solo existe para que "docker compose up" la construya: imprime un mensaje y termina. Kestra la usa con
