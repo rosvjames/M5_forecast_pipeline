@@ -144,7 +144,7 @@ POST /predecir  {..., "ventas_7d": -3, "dept_id": "JUGUETES_9"}
 <pre>API antes:   versión 6 · run_id 76c322665b0243728389bc55be9e9bdd
 Registro:    champion v6 → v5
 API después: versión 5 · run_id f6501d6cbba64efb9ccf1ebefde4f287      (y de vuelta: v5 → v6, verificado igual)</pre>
-<p>Si la API no logra cargar la versión pedida, el script devuelve el alias a la anterior. Así pasó al intentar volver a la v1, que no guarda <code>cuantiles.json</code>: la API siguió sirviendo la v3 y el alias se restauró.</p>
+<p><b>Tiempo medido</b> en 3 idas y vueltas v6 ↔ v5: 2,6–3,8&nbsp;s de punta a punta (mediana 2,8&nbsp;s), de los que unos 1,8&nbsp;s son arrancar Python e importar MLflow y unos 0,5&nbsp;s la recarga del modelo en la API. Sin la llamada de recarga, el hilo de la API detectó el alias nuevo en 11 y 30&nbsp;s. Si la API no logra cargar la versión pedida, el script devuelve el alias a la anterior. Así pasó al intentar volver a la v1, que no guarda <code>cuantiles.json</code>: la API siguió sirviendo la v3 y el alias se restauró.</p>
 <p><b>Por qué el código se despliega solo y el modelo no.</b> El código tiene pruebas deterministas: si pasan, la imagen hace lo mismo que se probó. Un modelo nuevo depende de datos que ninguna prueba conoce de antemano. La regla de promoción se apoya en un solo lote de 3.000 series y no distingue un cambio real de la demanda de una carga rota, en la que un challenger aprendería basura. Además, el error caro, quedarse sin producto, lo paga el negocio y no el equipo de datos. Por eso el modelo pasa por una persona que mira la causa antes de mover el alias; el costo es una espera de horas en una decisión semanal.</p>
 
 <h2>7. Simulación, monitoreo y alertas</h2>
