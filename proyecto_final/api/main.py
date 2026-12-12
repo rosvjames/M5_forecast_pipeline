@@ -19,7 +19,9 @@ import math
 import os
 import secrets
 import uuid
+from collections import Counter
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from time import perf_counter
 
 import pandas as pd
@@ -68,6 +70,39 @@ def decidir(punto_reorden: float, inventario_actual: float | None) -> tuple[str,
     if faltante == 0:
         return "no pedir: el inventario cubre el punto de reorden", 0
     return f"pedir {faltante} unidades", faltante
+
+
+# Pedido de la semana (frontend): día 1 del calendario M5 y criterio de «requiere atención».
+DIA_1 = date(2011, 1, 29)
+CAMBIO_MINIMO = 10  # unidades: un cambio menor no merece revisión aunque el pedido se duplique
+
+
+def fecha_de(d_num: int | None) -> str | None:
+    return (DIA_1 + timedelta(days=d_num - 1)).isoformat() if d_num else None
+
+
+def motivo_atencion(inventario: float | None, pedir: int | None, anterior: int | None) -> str | None:
+    """Por qué una serie merece que el encargado la mire: agotada, o pedido doble o la mitad que la semana pasada."""
+    if inventario == 0 and pedir:
+        return "agotado"
+    if anterior is not None and pedir is not None and abs(pedir - anterior) >= CAMBIO_MINIMO:
+        if pedir >= 2 * anterior:
+            return "subio"
+        if 2 * pedir <= anterior:
+            return "bajo"
+    return None
+
+
+def resumir_pedido(fila: dict, anterior: int | None) -> dict:
+    """Fila del registro → producto del pedido, con su valor en USD y el motivo para revisarlo."""
+    e, pedir = fila["entradas"], fila["unidades_a_pedir"]
+    precio = e.get("precio")
+    return {"item_id": fila["item_id"], "dept_id": fila["dept_id"], "inventario_actual": e.get("inventario_actual"),
+            "ventas_7d": e.get("ventas_7d"), "prediccion": fila["prediccion"], "stock_seguridad": fila["stock_seguridad"],
+            "punto_reorden": fila["punto_reorden"], "unidades_a_pedir": pedir, "precio": precio,
+            "usd": round(pedir * precio, 2) if pedir is not None and precio is not None else None,
+            "pedido_anterior": anterior, "atencion": motivo_atencion(e.get("inventario_actual"), pedir, anterior),
+            "version_modelo": fila["version_modelo"], "respaldo": fila["respaldo"]}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -252,6 +287,63 @@ def crear_app() -> FastAPI:
         g.forzado = cuerpo.activo
         log.warning("Interruptor de respaldo %s", "ACTIVADO" if cuerpo.activo else "desactivado")
         return {"interruptor": g.forzado, "respaldo": g.respaldo_activo, "motivo_respaldo": g.motivo_respaldo}
+
+    # ---------------------------------------------------------------- pedido de la semana (lectura, para el frontend)
+    def _registro(request: Request) -> Registro:
+        registro: Registro | None = request.app.state.registro
+        if registro is None:
+            raise HTTPException(503, f"El registro no está disponible: {request.app.state.error_registro}")
+        return registro
+
+    def _lote(registro: Registro, lote: int | None) -> int:
+        if lote is not None:
+            return lote
+        ultimo = registro.ultimo_lote()
+        if ultimo is None:
+            raise HTTPException(404, "Todavía no hay pedidos registrados.")
+        return ultimo["lote"]
+
+    @app.get("/pedidos")
+    def pedidos(request: Request, tienda: str | None = Query(None, min_length=1, max_length=16),
+                lote: int | None = Query(None, ge=0)):
+        """Pedido de una tienda en un lote (por defecto, el último), de mayor a menor valor, y el total por tienda."""
+        registro = _registro(request)
+        lote = _lote(registro, lote)
+        todas = registro.pedido(lote)
+        if not todas:
+            raise HTTPException(404, f"No hay pedidos del lote {lote}.")
+        tiendas: dict[str, dict] = {}
+        for f in todas:
+            t = tiendas.setdefault(f["store_id"], {"store_id": f["store_id"], "productos": 0, "unidades": 0, "usd": 0.0})
+            t["productos"] += 1
+            t["unidades"] += f["unidades_a_pedir"] or 0
+            t["usd"] += (f["unidades_a_pedir"] or 0) * (f["entradas"].get("precio") or 0)
+        tienda = tienda or min(tiendas)
+        if tienda not in tiendas:
+            raise HTTPException(404, f"La tienda {tienda} no tiene pedido en el lote {lote}.")
+        anteriores = {f["item_id"]: f["unidades_a_pedir"] for f in registro.pedido(lote - 1, tienda)}
+        filas = [f for f in todas if f["store_id"] == tienda]
+        productos = sorted((resumir_pedido(f, anteriores.get(f["item_id"])) for f in filas),
+                           key=lambda p: (-(p["usd"] or 0), p["item_id"]))
+        return {"lote": lote, "origen": filas[0]["origen"], "fecha": fecha_de(filas[0]["origen"]), "tienda": tienda,
+                "version_modelo": Counter(f["version_modelo"] for f in filas).most_common(1)[0][0],
+                "unidades": tiendas[tienda]["unidades"], "usd": round(tiendas[tienda]["usd"], 2),
+                "tiendas": [{**t, "usd": round(t["usd"], 2)} for _, t in sorted(tiendas.items())],
+                "productos": productos}
+
+    @app.get("/pedidos/{tienda}/{item_id}")
+    def pedido_producto(request: Request, tienda: str, item_id: str, lote: int | None = Query(None, ge=0)):
+        """Un producto del pedido, con las entradas con que se calculó (el frontend las reusa para recalcular)."""
+        registro = _registro(request)
+        lote = _lote(registro, lote)
+        filas = registro.pedido(lote, tienda, item_id)
+        if not filas:
+            raise HTTPException(404, f"{item_id} no está en el pedido de {tienda} del lote {lote}.")
+        anterior = registro.pedido(lote - 1, tienda, item_id)
+        f = filas[0]
+        return {**resumir_pedido(f, anterior[0]["unidades_a_pedir"] if anterior else None),
+                "lote": lote, "origen": f["origen"], "fecha": fecha_de(f["origen"]), "tienda": tienda,
+                "entradas": f["entradas"]}
 
     # ---------------------------------------------------------------- lectura incremental del registro (con token)
     def _leer(request: Request, tabla: str, desde_seq: int, limite: int):

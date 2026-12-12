@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS solicitudes (
     status INTEGER NOT NULL,
     latencia_ms REAL NOT NULL
 );
+CREATE INDEX IF NOT EXISTS predicciones_lote_tienda ON predicciones (lote, store_id, item_id, seq);
 """
 
 TABLAS = ("predicciones", "solicitudes")
@@ -94,6 +95,37 @@ class Registro:
             if tabla == "predicciones":
                 d["entradas"] = json.loads(d["entradas"])
                 d["respaldo"] = bool(d["respaldo"])
+            salida.append(d)
+        return salida
+
+    # ---- Pedido de la semana (lo lee el frontend) ----
+    # El pedido de una serie en un lote es la PRIMERA predicción con inventario registrada para ella en ese lote: la que hizo el
+    # proceso semanal. Las posteriores del mismo lote son pruebas o recálculos y no cambian el pedido.
+    _PRIMERAS = """SELECT p.* FROM predicciones p JOIN (
+                       SELECT MIN(seq) AS seq FROM predicciones WHERE lote = ? AND unidades_a_pedir IS NOT NULL {filtro}
+                       GROUP BY store_id, item_id
+                   ) u ON p.seq = u.seq"""
+
+    def ultimo_lote(self) -> dict | None:
+        with self._cerrojo:
+            f = self._con.execute("SELECT lote, MIN(origen) AS origen FROM predicciones WHERE lote IS NOT NULL "
+                                  "GROUP BY lote ORDER BY lote DESC LIMIT 1").fetchone()
+        return dict(f) if f else None
+
+    def pedido(self, lote: int, tienda: str | None = None, item_id: str | None = None) -> list[dict]:
+        """Pedido de un lote: una fila por serie (de una tienda, o de un producto de una tienda, si se indican)."""
+        filtro, params = "", [lote]
+        if tienda is not None:
+            filtro, params = filtro + " AND store_id = ?", params + [tienda]
+        if item_id is not None:
+            filtro, params = filtro + " AND item_id = ?", params + [item_id]
+        with self._cerrojo:
+            filas = self._con.execute(self._PRIMERAS.format(filtro=filtro), params).fetchall()
+        salida = []
+        for f in filas:
+            d = dict(f)
+            d["entradas"] = json.loads(d["entradas"])
+            d["respaldo"] = bool(d["respaldo"])
             salida.append(d)
         return salida
 
