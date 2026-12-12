@@ -22,6 +22,53 @@ Kaggle → Kestra → BRONZE → dbt → SILVER → GOLD → Spark → OBT → n
 | [`README_pset2.md`](README_pset2.md) | Detalle del pipeline de datos: modelo Gold, backfill, dbt, Spark, problemas frecuentes |
 | [`README_pset3.md`](README_pset3.md) | Detalle de la experimentación: notebooks, guardas de MLflow, Windows |
 | `docs/historial/` | Memos entregados en los PSets 1 a 3 |
+| [`docs/PSet4_memo_Soto_Tulcan_Avalos_Quiroga_Bucheli.pdf`](docs/PSet4_memo_Soto_Tulcan_Avalos_Quiroga_Bucheli.pdf) | Documento técnico final (10 páginas + anexos) |
+
+## Resultados
+
+Simulación de 12 lotes semanales (d_1858 a d_1935, 3.000 series por lote, 36.000 predicciones), servidos por la
+API y orquestados por Kestra. Desde el lote 6 se induce una deriva en FOODS: las ventas suben 40 % y luego 5 % por
+semana. Las cifras salen de los CSV de `docs/` y del notebook
+[`07_analisis_monitoreo`](notebooks/07_analisis_monitoreo.ipynb).
+
+**Negocio.** La métrica es el exceso a igual servicio: el inventario que sobra, en USD por serie y semana, al
+fijar el stock para cubrir el 95 % de las semanas. Menos es mejor. Se compara con la regla `ventas_28d/4`.
+
+| Lotes | Modelo (versión) | Modelo | Regla | Ahorro | Servicio modelo / regla |
+|---|---|---|---|---|---|
+| 1–5, sin deriva | v3 | 44,18 | 47,38 | **3,20 (6,7 %)** | 0,945–0,959 / 0,944–0,965 |
+| 6–12, con deriva | v3 → v5 → v6 | 57,52–71,32 | 61,62–70,48 | 2,07 (3,2 %) | 0,829–0,861 / 0,827–0,888 |
+| 1–12 | | | | **2,54** | |
+
+- El modelo necesita menos inventario que la regla en 11 de los 12 lotes. Solo pierde en el lote 11, por 0,85 USD.
+- En las 3.000 series, el ahorro medio equivale a unos 7.600 USD menos de inventario inmovilizado. Suponiendo un
+  costo de mantener inventario de 25 % anual, son unos 1.900 USD al año; es un supuesto porque M5 no trae costos.
+- No reponer no inmoviliza nada, pero pierde entre 57 y 95 USD de venta por serie y semana.
+- Con la deriva ningún método llega al 95 % de servicio. Los modelos reentrenados heredan los cuantiles del stock
+  de seguridad calibrados antes de la deriva: el pronóstico se actualiza, pero el colchón no. Es la principal
+  limitación y el primer paso a seguir.
+
+**Monitoreo.** Hubo 64 alertas en los 12 lotes; las 22 de severidad alta aparecen todas desde el lote 7, cuando la
+deriva ya está en las entradas. El PSI de FOODS llegó a 0,71. Hubo 4 falsas alarmas, todas de severidad baja:
+`precio_rel_91d` en HOBBIES, en los lotes 5, 6, 11 y 12. La API respondió con una latencia p50 de 42–44 ms y p95 de
+62–67 ms, 0,5 % de 4xx (las solicitudes inválidas enviadas a propósito) y 0 errores 5xx.
+
+**Reentrenamiento.** El disparador pide 2 lotes seguidos con WRMSSE sobre 0,7857. Cada challenger se promueve solo
+con aprobación humana en Kestra:
+
+| Disparo (lote) | Cambio | Mejora en exceso (USD) | Regla (mejora > 0,70) | Decisión |
+|---|---|---|---|---|
+| 8 | v3 → v5 | +1,85 | Promover | Aprobado |
+| 10 | v5 → v6 | +1,16 | Promover | Aprobado |
+| 12 | v6 → v7 | +0,25 | No promover | Rechazado; sigue la v6 |
+
+**Rollback.** Medido el 12-dic-2026 con 3 idas y vueltas entre la v6 y la v5, en la máquina local:
+
+- **Con `src.rollback`:** 2,6–3,8 s de punta a punta, mediana 2,8 s, y la API sirve la versión pedida.
+  - Unos 1,8 s son arrancar Python e importar MLflow.
+  - La recarga del modelo en la API tarda unos 0,5 s.
+- **Sin llamar a `/admin/recargar`:** el hilo de la API detecta el alias nuevo en 11 y 30 s, según en qué punto
+  del intervalo de 30 s cae el cambio.
 
 ---
 
@@ -207,7 +254,8 @@ set -a; . ./.env; set +a; export MLFLOW_TRACKING_URI=http://localhost:5001
 ```
 
 El script mueve el alias `champion`, llama a `/admin/recargar` y comprueba que `/modelo` muestre la versión
-pedida. Sin la llamada, la API detecta el cambio sola en menos de 30 s. Si la versión no carga (por ejemplo,
+pedida; tarda unos 3 s (medición en [Resultados](#resultados)). Sin la llamada, la API detecta el cambio sola en
+menos de 30 s. Si la versión no carga (por ejemplo,
 porque no tiene `cuantiles.json`), la API sigue con la anterior y el script devuelve el alias a esa versión.
 
 ## 6. Evidencia
