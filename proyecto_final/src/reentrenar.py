@@ -255,7 +255,9 @@ def _registrar_reentrenamiento(s: dict, estado: str, aprobado, motivo_decision: 
         "exceso_igual_servicio_champion": s.get("champion", {}).get("exceso_igual_servicio_usd"),
         "exceso_igual_servicio_challenger": s.get("challenger", {}).get("exceso_igual_servicio_usd"),
         "regla_recomienda_promover": s.get("promover"), "detalle_regla": s.get("detalle"),
-        "estado": estado, "aprobado": aprobado, "motivo_decision": motivo_decision}])
+        "estado": estado,
+        # 1 / 0, o vacío mientras está pendiente: la primera fila (pendiente) fija el tipo NUMBER de la columna.
+        "aprobado": None if aprobado is None else int(bool(aprobado)), "motivo_decision": motivo_decision}])
     almacen.escribir(fila, "REENTRENAMIENTOS")
 
 
