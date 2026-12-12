@@ -87,7 +87,16 @@ export default function App() {
     setError(null)
     leerPedido(tienda || undefined)
       .then(d => { if (vivo) { setPedido(d); localStorage.setItem('tienda', d.tienda) } })
-      .catch(e => vivo && setError(e))
+      .catch(e => {
+        if (!vivo) return
+        // Tienda inexistente o mal escrita (en la URL o la guardada): se vuelve a la tienda por defecto.
+        if (tienda && (e.status === 404 || e.status === 422)) {
+          localStorage.removeItem('tienda')
+          location.hash = '#/'
+          return
+        }
+        setError(e)
+      })
     return () => { vivo = false }
   }, [tienda, intento])
 
