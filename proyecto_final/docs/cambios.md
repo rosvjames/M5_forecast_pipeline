@@ -75,6 +75,10 @@ Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
   Spark falló porque no estaba levantado. Ahora el cron solo dispara hasta el 2026-10-03, la última semana
   (277); el backfill sigue funcionando. La transformación corrió dos veces porque quedaba una copia huérfana del
   flow en un tenant interno de Kestra, creada por error durante la construcción; se borró.
+- **Revisión del tuning del PSet 3 frente a los lotes.** Los cortes 4 y 5 de la CV del PSet 3 usaban los orígenes
+  de los lotes 1 a 8. Se repitió la búsqueda con la CV antes de d_1858 (experimento `m5-forecast-tuning-limpio`):
+  los hiperparámetros de la v3 empatan con el ganador limpio (WRMSSE 0,8073 frente a 0,8065, con una variación entre
+  cortes de 0,016–0,018), así que la v3 y la simulación se mantienen. Detalle en el documento técnico, sección 10.
 - **Logs de Kestra sin falsos errores.** Kestra marca como ERROR todo lo que una tarea escribe en la salida de
   error, así que las advertencias de Snowflake y de NumPy aparecían en rojo aunque la tarea terminara bien. Ahora
   se silencian en el código y las tareas Python declaran `pythonVersion: "3.12"`, la de la imagen; sin eso, Kestra
