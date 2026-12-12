@@ -199,9 +199,16 @@ curl -X POST localhost:8000/admin/respaldo -H "X-API-Token: $API_TOKEN" -H "Cont
 
 También se activa al arrancar, con `MODO_RESPALDO=1`.
 
-**Rollback:** mueve el alias `champion` a la versión anterior en MLflow (UI o `MlflowClient().set_registered_model_alias`)
-y llama a `/admin/recargar`. Sin esa llamada, la API detecta el cambio sola en menos de 30 s. `/modelo` muestra
-la versión nueva.
+**Rollback** (volver a la versión anterior sin reconstruir la imagen):
+
+```bash
+set -a; . ./.env; set +a; export MLFLOW_TRACKING_URI=http://localhost:5001
+.venv/bin/python -m src.rollback --version 3 --motivo "el challenger empeoró el servicio"
+```
+
+El script mueve el alias `champion`, llama a `/admin/recargar` y comprueba que `/modelo` muestre la versión
+pedida. Sin la llamada, la API detecta el cambio sola en menos de 30 s. Si la versión no carga (por ejemplo,
+porque no tiene `cuantiles.json`), la API sigue con la anterior y el script devuelve el alias a esa versión.
 
 ## 6. Evidencia
 
