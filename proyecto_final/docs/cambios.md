@@ -75,6 +75,10 @@ Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
   Spark falló porque no estaba levantado. Ahora el cron solo dispara hasta el 2026-10-03, la última semana
   (277); el backfill sigue funcionando. La transformación corrió dos veces porque quedaba una copia huérfana del
   flow en un tenant interno de Kestra, creada por error durante la construcción; se borró.
+- **Frontend de reposición** (`frontend/`, http://localhost:3001). Muestra el pedido semanal de cada tienda y
+  explica cada producto (venta esperada + colchón − inventario), con recálculo contra la API. Lo pide el uso real
+  del modelo: el encargado no lee Swagger ni Grafana. Para leer el pedido se agregaron las rutas `GET /pedidos` y
+  `GET /pedidos/{tienda}/{producto}`, que salen del registro SQLite de la API.
 - **Grafana en lugar de Streamlit.** Decisión del equipo; Grafana lee una copia en Postgres de las tablas de
   monitoreo (Snowflake sigue siendo la fuente de verdad).
 - **Estructura del repositorio:** el PSet 2 y el PSet 3 se movieron a `proyecto_final/`, con un solo

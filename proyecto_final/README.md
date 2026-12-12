@@ -127,6 +127,7 @@ Un solo comando levanta todo. El primer arranque de Kestra tarda unos minutos.
 | Kestra | http://localhost:8080 | Orquesta ingesta, transformación, lotes, monitoreo y reentrenamiento |
 | Spark | http://localhost:8090 | Construye la OBT |
 | MLflow | http://localhost:5001 | Corridas y Model Registry (`m5-forecast-modelo`) |
+| Reposición | http://localhost:3001 | Frontend del encargado de tienda: pedido de la semana y detalle de cada producto |
 | API | http://localhost:8000/docs | Servicio de predicción (FastAPI) |
 | Grafana | http://localhost:3000 | Tablero de monitoreo (se ve sin iniciar sesión) |
 
@@ -237,6 +238,23 @@ curl localhost:8000/salud
 curl localhost:8000/modelo
 curl -X POST localhost:8000/predecir -H "Content-Type: application/json" -d @tests/fixtures/solicitud_ejemplo.json
 ```
+
+**Pedido de la semana** (lo lee el frontend; sin token, solo lectura):
+
+```bash
+curl "localhost:8000/pedidos?tienda=CA_1"          # último lote: productos de mayor a menor valor y total por tienda
+curl localhost:8000/pedidos/CA_1/FOODS_3_785        # un producto, con las entradas con que se calculó
+```
+
+El pedido de una serie es la primera predicción con inventario de ese lote; los recálculos posteriores no lo
+cambian. «Requiere atención» marca los productos agotados y los que piden al menos el doble o como mucho la mitad
+que la semana anterior, con un cambio de 10 unidades o más.
+
+**Frontend** (http://localhost:3001): React compilado con Vite y servido por nginx (`frontend/`). nginx reenvía a la
+API solo `GET /pedidos`, `GET /salud` y `POST /predecir`; `/admin` y `/registro` no pasan por él. «Recalcular»
+llama a `/predecir` con los datos corregidos y sin lote, así que no entra en las métricas del lote; si la API
+rechaza los datos (422), la pantalla muestra su mensaje. «Confirmar pedido» es de demostración: solo queda
+guardado en el navegador.
 
 **Interruptor de respaldo** (regla de negocio en lugar del modelo):
 
