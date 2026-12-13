@@ -106,4 +106,4 @@ Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
 ## Feedback del profesor
 
 - PSet 1: se incorporó por completo (sección "PSet 1 → PSet 2").
-- PSets 2 y 3: pendiente de revisar si hubo notas; si las hay, se agregan aquí con la acción tomada.
+- PSets 2 y 3: no hubo observaciones del profesor.
