@@ -31,7 +31,7 @@ figcaption { font-size: 7.8pt; color: #52606d; margin-top: 1pt; text-align: cent
 </style></head><body>
 
 <h1>PSet 4 — Documento técnico: pronóstico de demanda y reposición (M5), de la fuente a la operación</h1>
-<div class="by">Grupo: Soto, Tulcán, Ávalos, Quiroga, Bucheli · Ciencia de Datos (USFQ) · 12 de diciembre de 2026<br>Repositorio: <code>rosvjames/M5_forecast_pipeline</code>, rama <code>pset4</code>, carpeta <code>proyecto_final/</code> · Video de la demostración: <span class="pend">[enlace pendiente]</span></div>
+<div class="by">Grupo: Soto, Tulcán, Ávalos, Quiroga, Bucheli · Ciencia de Datos (USFQ) · 12 de diciembre de 2026<br>Repositorio: <code>rosvjames/M5_forecast_pipeline</code>, rama <code>main</code>, carpeta <code>proyecto_final/</code> · Video de la demostración: <span class="pend">[enlace pendiente]</span></div>
 
 <p>El proyecto pronostica la demanda de la semana siguiente de cada producto en cada tienda y la convierte en una orden de reposición: «pedir N unidades». Corre de punta a punta en un solo <code>docker compose</code>: ingesta desde Kaggle, capas en Snowflake, OBT con Spark, modelo registrado en MLflow, API de predicción, simulación de 12 semanas de producción, monitoreo, alertas y reentrenamiento con aprobación humana. <b>Resultado:</b> antes de la deriva, el modelo necesita 3,20 USD menos de inventario por serie y semana que la regla actual (−6,7&nbsp;%) con el mismo 95&nbsp;% de servicio. Con la deriva inducida le sigue ganando en 11 de 12 lotes, pero ninguno de los dos métodos sostiene el servicio. Este documento explica las decisiones; el detalle de los PSets 1 a 3 está en los anexos.</p>
 
@@ -120,8 +120,8 @@ POST /predecir  {..., "ventas_7d": -3, "dept_id": "JUGUETES_9"}
 <tr><td>Otras</td><td>Fuga, features, métricas, tuning, registro con token, regla de promoción y disparador (sección 7).</td></tr>
 </table>
 <p><b>Fuera de CI:</b> Snowflake, MLflow y Kestra, porque CI no tiene red hacia ellos ni credenciales. Se prueban en la simulación y en el video.</p>
-<p><b>CI/CD.</b> <code>ci.yml</code> corre en cada push y pull request: instala dependencias, ejecuta pytest y construye la imagen con una prueba de humo de <code>/salud</code>. <code>cd.yml</code> se dispara cuando CI termina en verde sobre <code>main</code> y publica <code>ghcr.io/rosvjames/m5-forecast-api:&lt;sha&gt;</code>; <code>docker-compose.yml</code> usa esa imagen. <span class="pend">La primera publicación ocurre con el merge a <code>main</code>: captura de GHCR pendiente.</span></p>
-<figure><img src="img/p4_ci.png" style="width:72%"><figcaption>CI en verde sobre la rama <code>pset4</code> (commit <code>0733528</code>): pruebas e imagen de la API.</figcaption></figure>
+<p><b>CI/CD.</b> <code>ci.yml</code> corre en cada push y pull request: instala dependencias, ejecuta pytest y construye la imagen con una prueba de humo de <code>/salud</code>. <code>cd.yml</code> se dispara cuando CI termina en verde sobre <code>main</code> y publica <code>ghcr.io/rosvjames/m5-forecast-api:&lt;sha&gt;</code>; <code>docker-compose.yml</code> usa esa imagen. Con el merge del PR #3 (commit <code>758a49b</code>), <code>cd.yml</code> publicó <code>ghcr.io/rosvjames/m5-forecast-api:758a49b7c3f7…</code> y <code>:latest</code>; <code>API_TAG</code> en <code>.env</code> elige la versión que levanta el compose.</p>
+<figure><img src="img/p4_ci.png" style="width:49%"> <img src="img/p4_cd.png" style="width:49%"><figcaption>Izquierda: CI en verde sobre la rama <code>pset4</code> (commit <code>0733528</code>), con pruebas e imagen de la API. Derecha: CD tras el merge a <code>main</code> (commit <code>758a49b</code>), con la imagen publicada en GHCR.</figcaption></figure>
 
 <h2>6. Versionado, reentrenamiento y despliegue continuo</h2>
 <p><b>Regla de promoción.</b> Champion y challenger se evalúan en el mismo lote etiquetado, que ninguno vio. El challenger se promueve si cumple dos condiciones:</p>
