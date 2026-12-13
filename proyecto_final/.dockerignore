@@ -1,0 +1,15 @@
+# El contexto de build es proyecto_final/: solo api/ y src/ entran a la imagen.
+.venv
+.git
+data
+docs
+notebooks
+dbt
+kestra
+spark
+snowflake
+tests
+monitoreo
+**/__pycache__
+.env
+.pytest_cache

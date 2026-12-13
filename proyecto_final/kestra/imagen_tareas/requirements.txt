@@ -1,0 +1,16 @@
+# Dependencias de las tareas Python que lanza Kestra (produccion_lotes, monitoreo, reentrenamiento).
+# Mismas versiones que proyecto_final/requirements.txt; sin torch, chronos ni notebooks.
+mlflow==3.18.0
+scikit-learn==1.9.1
+lightgbm==4.7.0
+pandas==3.1.1
+numpy==2.5.5
+scipy==1.18.1
+pyarrow==26.0.1
+snowflake-connector-python[pandas]==5.2.0
+cryptography==50.0.2
+python-dotenv==1.2.4
+requests==2.34.2
+# Copia de las tablas de monitoreo a Postgres para Grafana (monitoreo/tablero.py)
+psycopg[binary]==3.3.10
+SQLAlchemy==2.1.9

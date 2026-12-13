@@ -1,0 +1,10 @@
+# Dependencias de CI (GitHub Actions): lo mínimo para correr las pruebas de la API y las del PSet 3 que no
+# necesitan Snowflake, MLflow ni los datos locales. No incluye torch ni chronos (no se usan en estas pruebas).
+# Las versiones de la API (mlflow-skinny, scikit-learn, lightgbm, pandas, numpy, fastapi...) salen de
+# api/requirements.txt, que a su vez coincide con requirements.txt: así CI prueba lo mismo que se despliega.
+-r api/requirements.txt
+
+pytest==9.2.0
+httpx==0.29.0       # lo exige fastapi.testclient
+pyarrow==26.0.1     # lectura de tests/fixtures/muestra.parquet
+scipy==1.18.1       # las usa src.tuning / pruebas del PSet 3

@@ -1,0 +1,90 @@
+# Integración continua: en cada push y pull request prueba el código y comprueba que la imagen de la API construye y arranca.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Si llega un push nuevo a la misma rama, la ejecución anterior (ya obsoleta) se cancela.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: proyecto_final
+
+jobs:
+  pruebas:
+    name: Pruebas (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            proyecto_final/requirements-ci.txt
+            proyecto_final/api/requirements.txt
+
+      - name: Instalar dependencias (sin torch ni chronos)
+        run: python -m pip install -r requirements-ci.txt
+
+      # Pruebas de la API (contrato, modelo, comportamiento, respaldo, registro) con el modelo de tests/fixtures,
+      # sin MLflow ni Snowflake. Se incluyen también las del PSet 3:
+      #  - test_fundacional (torch) y test_tuning (optuna) se omiten: esas dependencias no están en CI;
+      #  - las que necesitan el snapshot local data/dev (no se versiona) se saltan solas (ver tests/conftest.py).
+      - name: Ejecutar pytest
+        run: >
+          python -m pytest -q -rs
+          --ignore=tests/test_fundacional.py
+          --ignore=tests/test_tuning.py
+
+  imagen:
+    name: Imagen de la API y prueba de humo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Construir la imagen
+        uses: docker/build-push-action@v6
+        with:
+          context: proyecto_final          # el Dockerfile copia api/ y src/
+          file: proyecto_final/api/Dockerfile
+          load: true
+          push: false
+          tags: m5-forecast-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # El contenedor carga el modelo exportado de tests/fixtures (sin MLflow) y debe responder.
+      - name: Prueba de humo del contenedor
+        run: |
+          docker run -d --name api -p 8000:8000 \
+            -v "$PWD/tests/fixtures:/fixtures:ro" \
+            -e MODELO_RUTA_LOCAL=/fixtures/modelo_v3 \
+            -e RUTA_REGISTRO=/tmp/registro.sqlite \
+            -e API_TOKEN=token-de-ci \
+            m5-forecast-api:ci
+
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/salud > salud.json; then break; fi
+            sleep 2
+          done
+          cat salud.json; echo
+          python3 -c "import json,sys; s=json.load(open('salud.json')); sys.exit(0 if s['modelo_cargado'] and not s['modo_respaldo'] else 1)"
+
+          curl -fsS -X POST http://localhost:8000/predecir \
+            -H 'Content-Type: application/json' -d @tests/fixtures/solicitud_ejemplo.json | tee prediccion.json; echo
+          python3 -c "import json,sys; d=json.load(open('prediccion.json')); sys.exit(0 if d['respaldo'] is False and d['prediccion_unidades_7d']>=0 else 1)"
+
+      - name: Registros del contenedor (si algo falló)
+        if: failure()
+        run: docker logs api

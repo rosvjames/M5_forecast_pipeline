@@ -1,0 +1,14 @@
+{
+  "version": 3,
+  "run_id": "dedefe58dd7945ee8f25de1f3699d658",
+  "metrica": "wrmsse",
+  "valor": 0.6429533583714131,
+  "n_filas": 500,
+  "semilla_muestra": 20261211,
+  "origenes": [
+    1858,
+    1879
+  ],
+  "prediccion_total": 9449.96674351874,
+  "y_total": 9487.0
+}

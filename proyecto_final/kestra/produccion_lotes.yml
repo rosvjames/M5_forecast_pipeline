@@ -1,0 +1,105 @@
+id: produccion_lotes
+namespace: m5.produccion
+description: >-
+  Simulación de producción (patrón batch). Por cada lote semanal, en orden: lee el lote de Snowflake y pide una
+  predicción por serie a la API (/predecir), carga a Snowflake lo que registró la API (PREDICCIONES y
+  SOLICITUDES) y ejecuta el flujo monitoreo, que evalúa el lote anterior (su target ya llegó), calcula deriva y
+  alertas y, si corresponde, lanza el reentrenamiento. Un lote no empieza hasta que termina el anterior (incluida
+  una aprobación pendiente), así el lote siguiente ya usa el champion que se decidió.
+
+inputs:
+  - id: lote_inicio
+    type: INT
+    defaults: 1
+  - id: lote_fin
+    type: INT
+    defaults: 12
+  - id: reiniciar
+    type: BOOLEAN
+    defaults: false
+    description: Borra PREDICCIONES, MONITOREO, ALERTAS, etc. antes de empezar (no toca lotes, targets ni el modelo).
+
+concurrency:
+  limit: 1
+  behavior: QUEUE
+
+pluginDefaults:
+  - type: io.kestra.plugin.scripts.python.Commands
+    values:
+      containerImage: m5-tareas:local
+      pythonVersion: "3.12"   # la de la imagen; sin esto Kestra avisa en cada tarea que no pudo deducirla
+      taskRunner:
+        type: io.kestra.plugin.scripts.runner.docker.Docker
+        pullPolicy: NEVER
+        networkMode: m5_default
+        volumes:
+          - "{{ envs.ruta_repo }}:/repo:ro"
+          - "{{ envs.snowflake_private_key_path }}:/secrets/rsa_key.p8:ro"
+      env:
+        SNOWFLAKE_ACCOUNT: "{{ envs.snowflake_account }}"
+        SNOWFLAKE_USER: "{{ envs.snowflake_user }}"
+        SNOWFLAKE_ROLE: "{{ envs.snowflake_role }}"
+        SNOWFLAKE_WAREHOUSE: "{{ envs.snowflake_warehouse }}"
+        SNOWFLAKE_DATABASE: "{{ envs.snowflake_database }}"
+        SNOWFLAKE_PRIVATE_KEY_PATH: /secrets/rsa_key.p8
+        SNOWFLAKE_ESQUEMA_PRODUCCION: "{{ envs.snowflake_esquema_produccion }}"
+        MLFLOW_TRACKING_URI: http://mlflow:5000
+        URL_API: http://api:8000
+        API_TOKEN: "{{ envs.api_token }}"
+
+tasks:
+  - id: reiniciar
+    type: io.kestra.plugin.core.flow.If
+    condition: "{{ inputs.reiniciar }}"
+    then:
+      - id: borrar_tablas
+        type: io.kestra.plugin.scripts.python.Commands
+        commands:
+          - cd /repo/proyecto_final && python -m src.produccion reiniciar
+
+  - id: lotes
+    type: io.kestra.plugin.core.flow.ForEach
+    values: "{{ range(inputs.lote_inicio, inputs.lote_fin) }}"
+    concurrencyLimit: 1
+    tasks:
+      - id: puntuar
+        type: io.kestra.plugin.scripts.python.Commands
+        description: Lee el lote de Snowflake y llama a la API una vez por serie.
+        retry:
+          type: constant
+          interval: PT30S
+          maxAttempts: 3
+        commands:
+          - cd /repo/proyecto_final && python -m src.produccion puntuar --lote {{ taskrun.value }}
+
+      - id: cargar_registro
+        type: io.kestra.plugin.scripts.python.Commands
+        description: Copia a Snowflake las predicciones y solicitudes registradas por la API (idempotente).
+        commands:
+          - cd /repo/proyecto_final && python -m src.produccion cargar
+
+      - id: monitorear
+        type: io.kestra.plugin.core.flow.Subflow
+        namespace: m5.produccion
+        flowId: monitoreo
+        wait: true
+        transmitFailed: true
+        inputs:
+          lote: "{{ taskrun.value }}"
+          inicio: "{{ outputs.puntuar[taskrun.value].vars.inicio }}"
+          fin: "{{ outputs.puntuar[taskrun.value].vars.fin }}"
+
+  - id: cierre
+    type: io.kestra.plugin.core.flow.If
+    description: El target del último lote llega una semana después; con él se mide su desempeño.
+    condition: "{{ inputs.lote_fin == 12 }}"
+    then:
+      - id: desempeno_ultimo_lote
+        type: io.kestra.plugin.core.flow.Subflow
+        namespace: m5.produccion
+        flowId: monitoreo
+        wait: true
+        transmitFailed: true
+        inputs:
+          lote: 13
+          solo_desempeno: true
