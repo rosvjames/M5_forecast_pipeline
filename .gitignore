@@ -33,5 +33,11 @@ mlruns/
 .ipynb_checkpoints/
 mlflow.db
 
+# Intermedios de los PDF (memos, presentación, diagramas) y figuras que generan los notebooks: solo en local
+proyecto_final/docs/memo/
+proyecto_final/docs/presentacion/
+proyecto_final/docs/img/
+proyecto_final/docs/figuras/
+
 # Fixtures de las pruebas de la API (modelo exportado y muestra fija): sí se versionan
 !proyecto_final/tests/fixtures/*.parquet

@@ -146,7 +146,7 @@ pset_3/
 ├── tests/                  pruebas con pytest
 ├── data/                   snapshot local de la muestra (no se versiona)
 └── docs/
-    ├── figuras/            gráficos generados por los notebooks
+    ├── figuras/            gráficos que generan los notebooks al ejecutarse (no se versionan)
     ├── llm_cache.jsonl     respuestas del LLM (evita repetir llamadas a la API)
     ├── corridas.csv        todas las corridas del experimento (lo exporta el notebook 05)
     └── validacion_esquemas.csv  CV temporal frente a CV al azar (lo escribe el notebook 06)
