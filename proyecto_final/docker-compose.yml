@@ -182,6 +182,7 @@ services:
       dockerfile: api/Dockerfile
     image: ghcr.io/rosvjames/m5-forecast-api:${API_TAG:-758a49b7c3f78a936e88b1cb565d0bef179b1794}
     pull_policy: missing
+    platform: linux/amd64   # cd.yml publica solo amd64; en Apple Silicon corre emulada (Rosetta/QEMU)
     environment:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
       - MODELO_URI=models:/m5-forecast-modelo@champion
