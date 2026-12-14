@@ -229,7 +229,8 @@ El resto de las pruebas, del PSet 3, cubre features sin fuga, validación, track
 
 CI (`.github/workflows/ci.yml`) corre pytest y construye la imagen en cada push y pull request.
 CD (`cd.yml`) publica la imagen en `ghcr.io/rosvjames/m5-forecast-api:<sha>` en cada merge a `main` con CI en verde.
-Para usar esa imagen en lugar de construirla, pon el tag en `API_TAG` del `.env`.
+`docker-compose.yml` usa esa imagen: por defecto descarga `ghcr.io/rosvjames/m5-forecast-api:758a49b7c3f7…`, publicada con el merge del PR #3. Es pública, así que no pide credenciales.
+Para otra versión publicada, pon su sha en `API_TAG` del `.env`. Para construirla desde el código, usa `API_TAG=local docker compose up -d --build api`.
 
 ## 5. Operación de la API
 
