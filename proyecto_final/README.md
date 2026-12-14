@@ -2,6 +2,8 @@
 
 Grupo: Isabella Tulcán, Gabriel Ávalos, Keoma Quiroga, David Bucheli, James Soto
 
+Video de la demostración (4:41): https://youtu.be/xtCYDWPaYQ4
+
 Pronóstico de la demanda de la semana siguiente por producto y tienda (dataset M5 de Walmart) para fijar el
 **stock de seguridad y el punto de reorden** que cubren el 95 % de las semanas con el menor inventario posible.
 La API recibe las features de una serie y su inventario actual y responde cuántas unidades pedir.
@@ -227,9 +229,10 @@ La simulación completa tarda unos 40 minutos más el tiempo de la aprobación.
 
 El resto de las pruebas, del PSet 3, cubre features sin fuga, validación, tracking y tuning.
 
-CI (`.github/workflows/ci.yml`) corre pytest y construye la imagen en cada push y pull request.
+CI (`.github/workflows/ci.yml`) corre pytest y construye la imagen en cada push y pull request. Los dos workflows están en `.github/` de la raíz del repositorio, no en `proyecto_final/`: GitHub Actions solo los lee ahí.
 CD (`cd.yml`) publica la imagen en `ghcr.io/rosvjames/m5-forecast-api:<sha>` en cada merge a `main` con CI en verde.
-Para usar esa imagen en lugar de construirla, pon el tag en `API_TAG` del `.env`.
+`docker-compose.yml` usa esa imagen: por defecto descarga `ghcr.io/rosvjames/m5-forecast-api:758a49b7c3f7…`, publicada con el merge del PR #3. Es pública, así que no pide credenciales. Es `linux/amd64`: en Apple Silicon corre emulada, porque el compose fija `platform: linux/amd64`.
+Para otra versión publicada, pon su sha en `API_TAG` del `.env`. Para construirla desde el código, usa `API_TAG=local docker compose up -d --build api`.
 
 ## 5. Operación de la API
 

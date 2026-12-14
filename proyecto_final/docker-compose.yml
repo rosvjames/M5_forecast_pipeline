@@ -175,11 +175,14 @@ services:
   api:
     # API de predicción (FastAPI). Sirve el alias champion del Model Registry y revisa cada INTERVALO_RECARGA_S
     # segundos si cambió: promover una versión no exige reconstruir la imagen.
-    # La imagen se publica en GitHub Container Registry desde CI/CD (.github/workflows/cd.yml).
+    # La imagen se publica en GitHub Container Registry desde CI/CD (.github/workflows/cd.yml). Por defecto se
+    # descarga la publicada con el merge del PR #3 (es pública); API_TAG=local la construye desde este código.
     build:
       context: .
       dockerfile: api/Dockerfile
-    image: ghcr.io/rosvjames/m5-forecast-api:${API_TAG:-local}
+    image: ghcr.io/rosvjames/m5-forecast-api:${API_TAG:-758a49b7c3f78a936e88b1cb565d0bef179b1794}
+    pull_policy: missing
+    platform: linux/amd64   # cd.yml publica solo amd64; en Apple Silicon corre emulada (Rosetta/QEMU)
     environment:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
       - MODELO_URI=models:/m5-forecast-modelo@champion

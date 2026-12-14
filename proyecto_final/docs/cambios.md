@@ -20,16 +20,15 @@ cambio, la evidencia que lo motivó y dónde está el detalle. Los memos origina
 
 ## PSet 1 → PSet 2
 
-Detalle completo en `docs/enfoque_proyecto.md`. Motivos, tomados del feedback de la defensa del PSet 1:
+Son las observaciones de la defensa del PSet 1, las únicas que hizo el profesor. Detalle completo en
+`docs/enfoque_proyecto.md`.
 
-1. **Ventas observadas no son demanda.** Se agregaron marcas de quiebre sospechado (`int_stockout_flags`) y se
-   declara que el servicio logrado es optimista.
-2. **La pregunta dependía de inventario, órdenes y costos inventados.** Se cambió a stock de seguridad y punto
-   de reorden para un servicio objetivo: ambos se miden con el error del pronóstico, que sí está en los datos.
-3. **Un solo baseline no demuestra nada.** Se compararon cuatro, incluido el año anterior (t−364), que pierde en
-   todos los niveles (sesgo −14 %).
-4. **El WAPE por serie premia pronosticar ceros** (1,000 contra 1,33–1,58 de los baselines, por el 91 % de
-   series intermitentes). Se reemplazó por WRMSSE y WAPE pooled.
+| # | Observación | Cambio | Archivos |
+|---|---|---|---|
+| 1 | Las ventas observadas no son demanda | Se marcan los días con quiebre sospechado (dos reglas, conservadora y binomial negativa), sin imputarlos. Se declara que el servicio logrado es optimista | `dbt/models/intermediate/int_stockout_flags.sql` y `.yml`, `dbt/models/marts/fact_sales.sql` (columnas `is_suspected_stockout_*`), `docs/calidad_datos.md` |
+| 2 | La pregunta dependía de inventario, órdenes y costos inventados | Se pasa a stock de seguridad y punto de reorden para un servicio objetivo: ambos se miden con el error del pronóstico, que sí está en los datos. La métrica de negocio es el exceso de inventario con el mismo servicio | `docs/enfoque_proyecto.md`, `src/validacion.py` (`inventario`), `api/main.py` (`decidir`: punto de reorden y orden) |
+| 3 | Un solo baseline no demuestra nada | El PSet 2 comparó cuatro: media de 28 días, naive semanal, año anterior (t−364) y Croston SBA. El año anterior pierde en todos los niveles (sesgo −14 %). Desde el PSet 3, la vara es la regla `ventas_28d/4`, junto con la ingenua | `dbt/models/marts/dim_date.sql` (`date_key_ly_364`), `docs/historial/PSet2_memo_*.pdf`, `notebooks/03_baseline_candidatos.ipynb`, `src/pipeline.py` (regla) |
+| 4 | El WAPE por serie premia pronosticar ceros: 1,000 frente a 1,33–1,58 de los baselines, por el 91 % de series intermitentes | Se reemplaza por el WRMSSE ponderado por ingreso, con el WAPE pooled y el sesgo como secundarias | `src/validacion.py` (`wrmsse`), `docs/enfoque_proyecto.md` |
 
 ## PSet 2 → PSet 3
 
@@ -105,5 +104,5 @@ Detalle en `README_pset3.md` y en el memo del PSet 3 (`docs/historial/`).
 
 ## Feedback del profesor
 
-- PSet 1: se incorporó por completo (sección "PSet 1 → PSet 2").
+- PSet 1: se incorporó por completo (tabla de la sección "PSet 1 → PSet 2", con el archivo de cada cambio).
 - PSets 2 y 3: no hubo observaciones del profesor.
