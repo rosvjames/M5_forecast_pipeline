@@ -227,7 +227,7 @@ La simulación completa tarda unos 40 minutos más el tiempo de la aprobación.
 
 El resto de las pruebas, del PSet 3, cubre features sin fuga, validación, tracking y tuning.
 
-CI (`.github/workflows/ci.yml`) corre pytest y construye la imagen en cada push y pull request.
+CI (`.github/workflows/ci.yml`) corre pytest y construye la imagen en cada push y pull request. Los dos workflows están en `.github/` de la raíz del repositorio, no en `proyecto_final/`: GitHub Actions solo los lee ahí.
 CD (`cd.yml`) publica la imagen en `ghcr.io/rosvjames/m5-forecast-api:<sha>` en cada merge a `main` con CI en verde.
 `docker-compose.yml` usa esa imagen: por defecto descarga `ghcr.io/rosvjames/m5-forecast-api:758a49b7c3f7…`, publicada con el merge del PR #3. Es pública, así que no pide credenciales. Es `linux/amd64`: en Apple Silicon corre emulada, porque el compose fija `platform: linux/amd64`.
 Para otra versión publicada, pon su sha en `API_TAG` del `.env`. Para construirla desde el código, usa `API_TAG=local docker compose up -d --build api`.
