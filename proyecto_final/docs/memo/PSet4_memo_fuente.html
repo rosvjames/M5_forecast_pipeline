@@ -31,7 +31,7 @@ figcaption { font-size: 7.8pt; color: #52606d; margin-top: 1pt; text-align: cent
 </style></head><body>
 
 <h1>PSet 4 — Documento técnico: pronóstico de demanda y reposición (M5), de la fuente a la operación</h1>
-<div class="by">Grupo: Soto, Tulcán, Ávalos, Quiroga, Bucheli · Ciencia de Datos (USFQ) · 12 de diciembre de 2026<br>Repositorio: <code>rosvjames/M5_forecast_pipeline</code>, rama <code>main</code>, carpeta <code>proyecto_final/</code> · Video de la demostración: <span class="pend">[enlace pendiente]</span></div>
+<div class="by">Grupo: Soto, Tulcán, Ávalos, Quiroga, Bucheli · Ciencia de Datos (USFQ) · 12 de diciembre de 2026<br>Repositorio: <code>rosvjames/M5_forecast_pipeline</code>, rama <code>main</code>, carpeta <code>proyecto_final/</code> · Video de la demostración: <a href="https://youtu.be/xtCYDWPaYQ4">youtu.be/xtCYDWPaYQ4</a></div>
 
 <p>El proyecto pronostica la demanda de la semana siguiente de cada producto en cada tienda y la convierte en una orden de reposición: «pedir N unidades». Corre de punta a punta en un solo <code>docker compose</code>: ingesta desde Kaggle, capas en Snowflake, OBT con Spark, modelo registrado en MLflow, API de predicción, simulación de 12 semanas de producción, monitoreo, alertas y reentrenamiento con aprobación humana. <b>Resultado:</b> antes de la deriva, el modelo necesita 3,20 USD menos de inventario por serie y semana que la regla actual (−6,7&nbsp;%) con el mismo 95&nbsp;% de servicio. Con la deriva inducida le sigue ganando en 11 de 12 lotes, pero ninguno de los dos métodos sostiene el servicio. Este documento explica las decisiones; el detalle de los PSets 1 a 3 está en los anexos.</p>
 

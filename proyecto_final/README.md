@@ -2,6 +2,8 @@
 
 Grupo: Isabella Tulcán, Gabriel Ávalos, Keoma Quiroga, David Bucheli, James Soto
 
+Video de la demostración (4:41): https://youtu.be/xtCYDWPaYQ4
+
 Pronóstico de la demanda de la semana siguiente por producto y tienda (dataset M5 de Walmart) para fijar el
 **stock de seguridad y el punto de reorden** que cubren el 95 % de las semanas con el menor inventario posible.
 La API recibe las features de una serie y su inventario actual y responde cuántas unidades pedir.
